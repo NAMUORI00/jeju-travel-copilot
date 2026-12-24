@@ -263,7 +263,7 @@ def test_lunch_cutlet_dinner_black_pork(real, lang, said):
     cond = t.sess.cond
     assert cond.food_at == {"lunch": ["pork"], "dinner": ["pork"]} and cond.black_pork == ["dinner"]
     lunch = next(s["id"] for s in t.sess.plan["stops"] if s["meal"] == "lunch")
-    assert "pork" in real.restaurants[lunch]["tags"] and {"ko": "흑돼지 음식점이 없어 저녁은", "en": "so dinner stays at", "zh": "晚餐仍在"}[lang] in " ".join(out)
+    assert "pork" in real.restaurants[lunch]["tags"] and {"ko": "2인분부터 주문을 받아 저녁은", "en": "so dinner stays at", "zh": "晚餐仍在"}[lang] in " ".join(out)
 
 
 def test_no_pork_is_no_wish(real):

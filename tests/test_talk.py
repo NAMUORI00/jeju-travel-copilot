@@ -111,3 +111,60 @@ def test_wrong_button_is_refused(talk):
     t.say(FIRST)
     with pytest.raises(ValueError):
         t.say(action={"op": "add", "id": "no-such-place"})
+
+
+@pytest.mark.parametrize(("lang", "said", "line"), [
+    ("ko", "크리스마스부터 2박 3일 제주 일정 짜 줘", "한 번에 하루 일정만 짤 수 있어 12월 25일 금요일 하루로 짰습니다."), ("en", "Plan a 3 day trip to Jeju for two of us", "I plan one day at a time"), ("zh", "我们三天两夜，两个人，安排一下行程", "一次只能安排一天的行程"),
+    ("ko", "내일 둘이 동부 가려는데 차가 없어요", "렌터카와 대중교통은 안내하지 않습니다."), ("en", "I don't have a car. Plan tomorrow in the west please, back by 5", "I do not cover rental cars or public transport."), ("zh", "我们没有车，明天两个人去东部", "暂不提供租车和公共交通信息"),
+    ("ko", "내일 버스로만 다닐 거예요. 동쪽 코스 짜줘", "렌터카와 대중교통은 안내하지 않습니다."),
+    ("ko", "내일 2살 아이랑 테디베어뮤지엄 가고 싶어", "테디베어뮤지엄 제주"), ("en", "Two adults and a 2-year-old, Teddy Bear Museum tomorrow", "At age 2, children enter"), ("zh", "明天两大一小，孩子2岁，想去泰迪熊博物馆", "2岁的孩子可以免费进入"),
+    ("ko", "내일 둘이 동부에서 일출 보고 싶어", "이날 해는 07:3"), ("en", "Tomorrow in the west for the two of us until 5pm, we want to see the sunset", "The sun sets at about 17:3"), ("zh", "明天两个人在西部，想看日落", "当天日落约在17:3"),
+])
+def test_what_the_visitor_should_know_first(real, lang, said, line):
+    """하루보다 긴 여행, 차 없는 여행, 무료로 들어가는 나이, 해가 뜨고 지는 시각은 일정과 함께 알린다."""
+    out = texts(Talk(real, FakeModel(down=True), lang).say(said))
+    assert out[0].startswith(line)
+
+
+@pytest.mark.parametrize(("lang", "said"), [("ko", "내일 둘이 동부, 차 막힘 없는 길로 짜 줘"), ("ko", "내일 둘이 동부, 주차장이 있는 데로 짜 줘"), ("en", "Plan the east tomorrow for the two of us, no car sickness please"), ("ko", "내일 9살 아이랑 테디베어뮤지엄 가고 싶어")])
+def test_nothing_to_warn_about(real, lang, said):
+    out = " ".join(texts(Talk(real, FakeModel(down=True), lang).say(said)))
+    assert not any(x in out for x in ("대중교통", "public transport", "무료로 들어갈 수"))
+
+
+@pytest.mark.parametrize(("lang", "said", "line"), [
+    ("ko", "내일 새벽 2시부터 4시까지 일정 짜줘", "02:00부터 04:00까지는 이른 시간이라"), ("en", "Plan tomorrow from 2am to 4am", "Nothing I can plan is open between 02:00 and 04:00."), ("zh", "明天凌晨3点到5点有什么好玩的？", "03:00到05:00时间太早"),
+])
+def test_nothing_is_open_at_night(real, lang, said, line):
+    t = Talk(real, FakeModel(down=True), lang)
+    assert texts(t.say(said))[0].startswith(line) and t.sess.plan is None
+    t.say({"ko": "내일 11시에 공항 도착해요. 코스 짜 줘", "en": "Plan tomorrow from 11am", "zh": "明天上午11点出发，安排一下行程"}[lang])
+    assert t.sess.plan and t.sess.cond.end == 1080  # 앞의 새벽 시각이 남아 있지 않다
+
+
+@pytest.mark.parametrize(("lang", "said", "line"), [
+    ("ko", "내일 혼자 서귀포, 점심은 흑돼지", "2인분부터 주문을 받아"), ("en", "Just me tomorrow in Seogwipo, black pork for lunch", "take orders for 2 or more people"), ("zh", "明天一个人去西归浦，午餐想吃黑猪肉", "2人份起点"),
+])
+def test_why_one_person_gets_no_black_pork(real, lang, said, line):
+    assert line in " ".join(texts(Talk(real, FakeModel(down=True), lang).say(said)))
+
+
+@pytest.mark.parametrize(("lang", "said", "line"), [
+    ("ko", "부산 여행 코스 짜줘", "제주의 관광지와 음식점, 하루 일정만 안내합니다."), ("en", "Plan a trip to Tokyo", "I only cover sights, restaurants and one-day itineraries in Jeju."), ("zh", "帮我写一首诗", "我只介绍济州的景点、餐厅和一日行程。"),
+    ("ko", "너 뭐 할 수 있어?", "제주 하루 일정을 짜 드리는 AI 여행 비서입니다."), ("en", "who are you?", "I am an AI travel assistant that plans one-day itineraries in Jeju."), ("zh", "你是谁？", "我是为您安排济州一日行程的AI旅行助手。"),
+])
+def test_what_this_service_is(real, lang, said, line):
+    """모델에게 맡기지 않고 정해 둔 말로 답한다. 일정이 있어도 같다."""
+    t = Talk(real, FakeModel(writes="I can book flights."), lang)
+    assert texts(t.say(said))[0] == line and t.sess.plan is None
+    t.say({"ko": "내일 동부 코스 짜 줘", "en": "Plan the east tomorrow", "zh": "安排明天东部的行程"}[lang])
+    had = t.stops
+    assert had and texts(t.say(said))[0] == line and t.stops == had
+
+
+def test_finishing_early_on_a_short_day_names_no_time(real):
+    for lang, first, said in (("ko", "내일 10시부터 11시 반까지 제주시", "일찍 들어가고 싶어"), ("en", "Jeju City tomorrow from 10am to 11:30am", "finish early please"), ("zh", "明天10点到11点半在济州市", "早点结束吧")):
+        t = Talk(real, FakeModel(down=True), lang)
+        t.say(first)
+        out = texts(t.say(said))
+        assert t.sess.plan and not any(x in out[0] for x in ("까지'처럼", "such as", "例如"))

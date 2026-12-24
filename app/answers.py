@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from typing import TYPE_CHECKING
 
 from . import prompts, rules
 from .changes import change_lines, now_lines
@@ -13,6 +14,8 @@ from .narrate import cost_line, finish_line, start_line
 from .sky import daytime, main_region, source
 from .store import Store
 from .trip import compare
+if TYPE_CHECKING:
+    from .understand import Parsed
 from .wording import DAYS, MEAL, at, chosen, day_text, fee_text, josa, listing, party, pick, polite, span, weather_text, won
 
 # 장소에 대한 물음 ------------------------------------------------------------
@@ -23,7 +26,7 @@ ASPECT = {  # 물어본 것
     "rain": r"비\s*(?:가|와|오|올|맞)|우천|우산|\brain|\bwet\b|雨",
     "stay": r"얼마나\s*(?:걸|머|있|봐)|몇\s*(?:시간|분)|소요|how long|多久|多长时间|几个小时",
     "fee": r"얼마(?!나)|요금|입장료|가격|비용|무료|공짜|돈\s*(?:내|드|받)|how much|\bfees?\b|price|\bcosts?\b|ticket|admission|\bfree\b|\bpay\b|门票|多少钱|价格|免费|费用|收费",
-    "hours": r"몇\s*시|언제|운영|영업|마감|(?:문|몇\s*시에)\s*(?:을\s*)?(?:열|닫)|쉬는|휴무|휴관|열려|\bopen|\bclos|hours|what time|\bwhen\b|几点|开门|关门|营业|开放|休息|闭馆",
+    "hours": r"몇\s*시|(?:여는|닫는|문\s*여는|문\s*닫는)\s*(?:시간|시각)|언제|운영|영업|마감|(?:문|몇\s*시에)\s*(?:을\s*)?(?:열|닫)|쉬는|휴무|휴관|열려|\bopen|\bclos|hours|what time|\bwhen\b|几点|开门|关门|营业|开放|休息|闭馆",
     "stroller": r"유모차|stroller|pram|婴儿车",
     "walking": r"무릎|다리가|계단|경사|가파|비탈|걷기|많이\s*걸|거동|knee|\bsteps\b|stairs|steep|\bwalk|膝盖|腿脚|台阶|楼梯|陡|走路|好走",
     "kids": r"아이|애들|애기|아기|어린이|유아|\bkids?\b|child|toddler|baby|孩|宝宝|儿童",
@@ -40,6 +43,7 @@ FACILITY = {  # 물음과 자료의 글에서 함께 찾는 말과 그 이름
     "locker": (r"짐|물품\s*보관|보관함|\b(?:lockers?|luggage)\b|行李|寄存", ("짐 보관", "luggage storage", "行李寄存")),
     "wifi": (r"와이파이|\bwi-?fi\b|无线网", ("와이파이", "Wi-Fi", "无线网络")),
     "wheelchair": (r"휠체어|\bwheel ?chairs?\b|轮椅", ("휠체어 이용", "wheelchair access", "轮椅通行")),
+    "cash": (r"현금|\bcash\b(?! ?(?:back|cow))|现金", ("현금 결제", "paying in cash", "现金支付")),
     "card": (r"(?:신용|체크)\s*카드|카드\s*(?:로|도|는)?\s*(?:결제|계산|돼|되|받|가능)|알리페이|위챗\s*페이|\b(?:credit|debit) cards?\b|\b(?:accept|take|pay (?:by|with)) (?:a )?cards?\b|\b(?:alipay|wechat pay)\b|信用卡|银行卡|刷卡|支付宝|微信(?:支付|付款)|银联", ("카드 결제", "card payment", "刷卡和移动支付")),
     "halal": (r"할랄|\bhalal\b|清真", ("할랄 음식", "halal food", "清真餐饮")),
     "language": (  # 거기서 외국어가 통하는지. '영어 할 줄 알아?'처럼 이 서비스에 묻는 말은 넣지 않는다
@@ -48,7 +52,7 @@ FACILITY = {  # 물음과 자료의 글에서 함께 찾는 말과 그 이름
     ),
 }
 ALWAYS_HERE = ("parking", "toilet", "locker", "wifi", "stroller_rental")  # 어디인지 물어도 지금 들르는 곳을 두고 하는 말
-ANYWHERE = ("card", "halal", "language")  # 곳마다 적힌 자료가 없어 한마디로 답하는 것
+ANYWHERE = ("cash", "card", "halal", "language")  # 곳마다 적힌 자료가 없어 한마디로 답하는 것
 SEEK = r"추천|갈\s*만한|볼\s*만한|놀\s*만한|좋은\s*(?:곳|데)|어디|\bwhere\b|recommend|suggest|things to|\b(?:places?|spots?)\b|哪里|哪儿|哪些|推荐|好去处"  # 들르는 곳이 아니라 새로 갈 곳을 찾는 물음
 SEEK_NEW = r"추천|갈\s*만한|볼\s*만한|놀\s*만한|좋은\s*(?:곳|데)|recommend|suggest|things to|推荐|好去处"  # '예약이 필요한 곳은 어디야?'는 들르는 곳 가운데 어디냐는 말이다
 SEEK_EATERY = r"(?:식당|음식점|밥집|맛집)[^.!?]{0,6}(?:추천|알려|찾아)|(?:식당|음식점|밥집|맛집)\s*(?:은|이|도|좀)?\s*(?:있|없|어디)|\b(?:recommend|suggest|find|any|is there an?|are there)\b[^.!?]{0,20}\b(?:restaurants?|places? to eat)\b|\b(?:which|what) restaurants?\b|(?:推荐|有没有|哪[家些里])[^。]{0,10}(?:餐厅|餐馆|饭店)|(?:餐厅|餐馆|饭店)[^，。]{0,2}(?:推荐|有吗)"  # 일정에 있는 음식점이 아니라 새로 갈 음식점을 찾는 말
@@ -109,6 +113,151 @@ def service_answer(store: Store, plan: dict | None, message: str, lang: str) -> 
         if k == "stroller_rental" and has(ASPECT["fee"]) and any(p.get(k) == "yes" for p in spots):
             out.append(pick(RENTAL_FEE, lang))
     return out, list(dict.fromkeys(ids))
+
+
+AROUND_TOWN = rf"{rules.EATERY}|카페|\bcafes?\b|咖啡|택시|버스|근처|\b(?:taxi|cab|bus|near|around|shops?|hotels?)\b|出租车|打车|公交|巴士|附近"  # 'How much is a taxi to Seongsan?'의 성산은 동네다
+FREE_ENTRY = r"무료|공짜|입장료\s*(?:가|는|도)?\s*(?:없는|안\s*(?:내|받))|\bfree\b(?! (?:time|parking|wi-?fi|day|afternoon|morning|evening|hours?|for (?:kids|children)|of (?!charge)))|\bno (?:entrance|entry|admission) fees?\b|免费|不(?:用|要)(?:门票|买票)"
+WHICH = r"어디|어느|어떤|뭐|(?:곳|데|장소|관광지)\s*(?:은|는|이|가|도|만)?\s*(?:있|알려|없|어디|뭐|추천|\?|？|$)|\b(?:which|what|any|where|are there)\b|哪|有没有|什么"
+BEST = r"제일|가장|최고|좋(?:은|아|을|지)|잘\s*(?:나오|나올)|\b(?:best|better|great|good|most|nicest|prettiest)\b|最|适合|好(?!吗)"
+NOT_BEST = r"가능|되나|돼|허용|allowed?|permit|可以|能不能|能拍"  # 사진을 찍어도 되느냐는 물음
+FOR_WHOM = {
+    "photo": (r"사진(?!전)|인생\s*샷|\bphotos?\b|\bpictures?\b|\bphotogenic\b|拍照|出片", ("사진 찍기 좋은 곳", "best for photos", "适合拍照")),
+    "kids": (r"아이|애들|아기|어린이|\bkids?\b|\bchild(?:ren)?\b|\btoddlers?\b|\bbab(?:y|ies)\b|\binfants?\b|孩子|小朋友|宝宝|小孩", ("아이와 가기 가장 좋은 곳", "best for children", "最适合带孩子去")),
+}
+
+
+WORST = r"(?:위험한|별로인|나쁜|안\s*좋은|안\s*맞는|힘든|지루한)\s+(?:곳|데|장소)(?!\s*(?:은|는)?\s*(?:말고|빼|제외))|\b(?:worst|least (?:suitable|good|fun)|most (?:dangerous|boring)|dangerous (?:stop|place|sight)s?)\b|\bbest way\b|最(?:不适合|不好|危险|差|无聊)"
+NOT_BEST_OF = (  # 가장 나쁜 곳을 묻거나, 곳이 아니라 때나 방법이나 메뉴를 묻는 말. 좋은 곳을 대면 엉뚱한 답이 된다
+    r"위험|별로|나쁜|나빠|안\s*(?:좋|맞)|힘든|힘들|못\s*(?:갈|가|들)|지루|\b(?:worst|dangerous|least|worse|risky|boring|bad)\b|不适合|不好|危险|最差|无聊"
+    r"|\bbest (?:time|season|month)\b|시간|언제|점심|저녁|아침|(?<![가-힣])밥|메뉴|먹|\b(?:lunch|dinner|eat|food|menu)\b|几点|什么时候|吃"
+)
+PRICE_TOP = {  # 들르는 곳 가운데 요금이 가장 비싸거나 싼 곳을 묻는 말
+    "dear": r"(?:제일|가장|최고로)\s*비싼|\b(?:most expensive|priciest|costliest)\b|最贵",
+    "cheap": r"(?:제일|가장)\s*(?:싼|저렴)|\b(?:cheapest|least expensive)\b|最便宜",
+}
+ELDERS = r"부모님|어르신|할머니|할아버지|엄마|아빠|어머니|아버지|장모|장인|\b(?:parents|mom|mum|mother|dad|father|grand(?:ma|pa|parents|mother|father)|seniors?|elderly)\b|老人|父母|爸妈|妈妈|爸爸|爷爷|奶奶|长辈"
+SUITS = r"만한|좋아하실|좋아할|맞는|어울|편한|\b(?:suit\w*|enjoy|like|love|easiest)\b"
+SENIOR = r"어르신|경로|65\s*세|시니어|\bseniors?\b|老人|长者"
+CHILD_TICKET = r"(?<![가-힣])표(?=\s|는|를|값|가|도|$)|티켓|요금|입장료|\b(?:tickets?|pay|fees?|charged?|cost)\b|门票|买票|收费|票"
+
+
+NOT_ENTRY = r"짐|화장실|리필|셔틀|시식|보관|\b(?:luggage|bags?|toilets?|restrooms?|refills?|water|shuttle|samples?)\b|行李|厕所|洗手间|续杯|班车"
+BUY_WHERE = r"(?:어디|어떻게)[^.!?]{0,8}(?:사|구매|끊|예매)|\b(?:where|how)\b[^.!?]{0,16}\b(?:buy|get|book|purchase)\b|(?:哪里|哪儿|怎么)[^，。]{0,4}买"
+NOT_SIGHT_PRICE = r"메뉴|음식|방법|\b(?:menu|dish(?:es)?|way|transport\w*)\b|菜|怎么去"
+
+
+def pick_answer(store: Store, cond: Conditions, plan: dict | None, message: str, lang: str, p: Parsed | None = None) -> tuple[list[str], list[str]]:
+    """'무료인 곳은 어디야?', 'which stop is best for photos?'처럼 들르는 곳 가운데서 골라 달라는 물음. 일정이 없거나 다른 지역을 물었으면 무료로 들어가는 곳만 답한다."""
+    has = lambda rx: bool(re.search(rx, message, re.I))  # noqa: E731
+    if has(FACILITY["parking"][0]) or has(FACILITY["wifi"][0]):
+        return [], []
+    stops = [s["id"] for s in plan["stops"] if s["kind"] == "place"] if plan else []
+    ages = [int(x) * 12 if i < 3 else int(x) for row in re.findall(rules.AGE, message, re.I) for i, x in enumerate(row) if x]
+    if (has(FOR_WHOM["kids"][0]) or ages and min(ages) < 13 * 12) and (has(FREE_ENTRY) or has(CHILD_TICKET)) and not has(BUY_WHERE):
+        if not stops and not has(WHICH) and not has(SEEK_NEW):
+            return [pick(("어린이 요금과 무료로 들어가는 나이는 곳마다 다릅니다. 어느 곳이 궁금하신지 이름을 말씀해 주세요.", "Child fees and the age for free entry differ from place to place. Tell me which place you have in mind.", "儿童票价和免费年龄因景点而异，请告诉我您想了解哪个景点。"), lang)], []
+        return _child_fees(store, stops, min(ages) if ages else None, lang) if stops else ([], [])
+    if has(SENIOR) and has(FREE_ENTRY) and stops:
+        return _senior_fees(store, stops, lang)
+    if top := next((k for k, rx in PRICE_TOP.items() if has(rx)), None) if plan and not has(NOT_SIGHT_PRICE) else None:
+        return _price_top(store, cond, plan, top, has(EATERY) or has(FOOD_COST), lang)
+    for_baby = has(r"\banything\b[^.?!]{0,16}\bfor\b") and has(FOR_WHOM["kids"][0])  # 'Is there anything for the baby?'
+    if not for_baby and not has(WHICH) or has(EATERY):
+        return [], []
+    if has(WORST) and not has(FREE_ENTRY):
+        return [unknown_line(lang)], []  # 자료에는 어디가 나쁜지가 없다. 찾아본 곳을 대면 그곳이 나쁘다는 말이 된다
+    if has(FREE_ENTRY) and not has(NOT_ENTRY):
+        day = p.fields.get("day", cond.day) if p else cond.day
+        regions = (p.fields.get("regions") or [m.value if m.kind == "area" else store.region_of(m.value) for m in p.mentions if m.kind in ("area", "town") and m.role != "avoid"]) if p else []
+        free = lambda i: not store.places[i]["fee"]["adult"] and store.places[i]["fee"]["adult"] is not None or store.free_day(store.places[i], day)  # noqa: E731
+        if stops and not regions and not has(SEEK_NEW):
+            ids = [i for i in stops if free(i)]
+            n = listing((store.name(i, lang) for i in ids), lang)
+            if not ids:
+                return [pick(("이 일정에는 요금 없이 들를 수 있는 관광지가 없습니다.", "No sight in this itinerary is free of charge.", "当前行程中没有免费的景点。"), lang)], []
+            return [pick((f"이 일정에서 입장료가 없는 곳은 {n}입니다.", f"In this itinerary, {n} {'have' if len(ids) > 1 else 'has'} no entrance fee.", f"当前行程中，{n}免费入场。"), lang)], ids
+        inside = regions or cond.regions
+        ids = [i for i, q in store.places.items() if free(i) and (regions or i not in stops) and q["status"] == "open" and not store.closed_reason(q, day) and (not inside or store.region_of(i) in inside)]
+        ids = sorted(ids, key=lambda i: -store.places[i]["popularity"])[:4]
+        n = listing((store.name(i, lang) for i in ids), lang)
+        return ([pick((f"입장료가 없는 곳으로는 {josa(n, '이', '가')} 있습니다.", f"Places with no entrance fee: {n}.", f"免费入场的地方有{n}。"), lang)], ids) if ids else ([], [])
+    if has(NOT_BEST_OF) or not stops or has(NOT_BEST):
+        return [], []
+    kind = next((k for k, (rx, _) in FOR_WHOM.items() if has(rx)), None)
+    them = has(r"他们|她们|\bthem\b")
+    if not kind and (has(ELDERS) or them and not cond.children) and (has(BEST) or has(SUITS)) and not has(r"다른|새로|추천|\b(?:other|else|recommend|suggest)\b|别的|推荐"):
+        kind = "easy"
+    elif not kind and them and cond.children and has(BEST):
+        kind = "kids"
+    if not kind or kind != "easy" and (not has(BEST) and not for_baby or has(SEEK_NEW.replace("좋은\\s*(?:곳|데)|", "") + r"|대표|유명|\bfamous\b|有名|著名")):
+        return [], []
+    fits = {"photo": lambda q: "photo" in q["interests"], "kids": lambda q: q["kids_fit"] == 3, "easy": lambda q: q["walking"] == "easy"}[kind]
+    ids = [i for i in stops if fits(store.places[i])]
+    row, n = EASIEST if kind == "easy" else FOR_WHOM[kind][1], listing((store.name(i, lang) for i in ids), lang)
+    if not ids:
+        return [pick((f"이 일정에는 {josa(row[0], '으로', '로')} 꼽을 만한 데가 없습니다.", f"No stop in this itinerary stands out as {row[1]}.", f"当前行程中没有特别{row[2]}的地方。"), lang)], []
+    return [pick((f"들르는 곳 가운데 {josa(row[0], '은', '는')} {n}입니다.", f"Of your stops, {n} {'are' if len(ids) > 1 else 'is'} {row[1]}.", f"行程中{row[2]}的是{n}。"), lang)], ids
+
+
+EASIEST = "걷기 편한 곳", "easiest to walk around", "走起来最轻松"
+
+
+def _child_fees(store: Store, stops: list[str], months: int | None, lang: str) -> tuple[list[str], list[str]]:
+    """아이가 무료인 곳과, 요금을 내는 곳의 어린이 요금. months는 말한 나이를 달로 센 것이다."""
+    fee = lambda i: store.places[i]["fee"]  # noqa: E731
+    rows = [i for i in stops if fee(i)["child"] is not None]
+    free = [i for i in rows if not fee(i)["child"] or months is not None and (fee(i).get("free_under") or 0) * 12 > months]
+    out, n = [], listing((store.name(i, lang) for i in free), lang)
+    if free:
+        out.append(pick((f"이 일정에서 아이가 무료로 들어가는 곳은 {n}입니다.", f"In this itinerary, children enter {n} for free.", f"当前行程中，孩子可以免费进入{n}。"), lang))
+    else:
+        out.append(pick(("이 일정에는 아이가 무료로 들어가는 곳이 없습니다.", "No sight in this itinerary is free for children.", "当前行程中没有孩子免费的景点。"), lang))
+    for i in [i for i in rows if i not in free][:4]:
+        n, t, k = store.name(i, lang), won(fee(i)["child"], lang), fee(i).get("free_under")
+        if k and months is None:
+            out.append(pick((f"{josa(n, '은', '는')} 어린이 {t}이고 {k}살 미만은 무료입니다.", f"{n} costs {t} for a child and is free under age {k}.", f"{n}儿童票{t}，未满{k}岁免费。"), lang))
+        else:
+            out.append(pick((f"{josa(n, '은', '는')} 어린이 {t}입니다.", f"{n} costs {t} for a child.", f"{n}儿童票{t}。"), lang))
+    return out, free
+
+
+def _senior_fees(store: Store, stops: list[str], lang: str) -> tuple[list[str], list[str]]:
+    """어르신 요금. 자료에는 요금 안내 글로만 있어 그 문장을 그대로 옮긴다."""
+    out, ids = [], []
+    for i in stops:
+        note = (store.places[i]["fee"]["note"] or {}).get(lang) or ""
+        if said := next((x for x in re.split(r"(?<=\.)\s+|(?<=。)", note) if re.search(r"65|경로|어르신|\bsenior|长者|老人", x)), None):
+            n = store.name(i, lang)
+            out.append(pick((f"{n} 요금 안내입니다. {said}", f"At {n}: {said}", f"{n}：{said}"), lang))
+            ids.append(i)
+    return out or [pick(("이 일정에 있는 곳의 어르신 요금은 자료에 없습니다. 매표소에서 확인해 주세요.", "My data has no senior prices for the stops in this itinerary. Please ask at the ticket office.", "资料中没有当前行程各景点的老年票价，请在售票处确认。"), lang)], ids
+
+
+def _price_top(store: Store, cond: Conditions, plan: dict, top: str, meals: bool, lang: str) -> tuple[list[str], list[str]]:
+    """들르는 곳 가운데 어른 한 사람 값이 가장 비싸거나 싼 곳."""
+    kind = "meal" if meals else "place"
+    each = {s["id"]: store.cost(s["id"], 1, 0, cond.day) for s in plan["stops"] if s["kind"] == kind}
+    if not each:
+        return [], []
+    t = (max if top == "dear" else min)(each.values())
+    ids = [i for i, v in each.items() if v == t]
+    n, cost = listing((store.name(i, lang) for i in ids), lang), won(t, lang)
+    word = pick({"dear": ("비싼", "most expensive", "最贵"), "cheap": ("저렴한", "cheapest", "最便宜")}[top], lang)
+    be = "are" if len(ids) > 1 else "is"
+    if not t:
+        return [pick((f"들르는 곳 가운데 {n}에는 요금이 들지 않습니다.", f"Of your stops, {n} {be} free.", f"行程中{n}免费。"), lang)], ids
+    return [pick((f"들르는 곳 가운데 가장 {word} 곳은 {n}입니다. 어른 한 사람에 {cost}입니다.", f"Of your stops, {n} {be} the {word}, at {cost} per adult.", f"行程中{word}的是{n}，大人每位{cost}。"), lang)], ids
+
+
+def sun_answer(message: str, day: date, lang: str) -> list[str]:
+    """해가 뜨고 지는 시각을 물었을 때."""
+    rise, down = sun_times(day)
+    d, out = day_text(day.isoformat(), lang), []
+    if re.search(rules.SUNRISE_ASK, message, re.I):
+        out.append(pick((f"{d}에 제주에서는 해가 {at(rise)}쯤 뜹니다.", f"On {d}, the sun rises in Jeju at about {at(rise)}.", f"{d}济州日出约在{at(rise)}。"), lang))
+    if re.search(rules.SUNSET_ASK, message, re.I):
+        out.append(pick((f"{d}에 제주에서는 해가 {at(down)}쯤 집니다.", f"On {d}, the sun sets in Jeju at about {at(down)}.", f"{d}济州日落约在{at(down)}。"), lang))
+    return out
 
 
 def cafe_answer(store: Store, cond: Conditions, plan: dict | None, message: str, lang: str) -> tuple[list[str], list[str]]:
@@ -412,11 +561,14 @@ OF_PLAN = {  # 답을 일정표에서 그대로 읽을 수 있는 물음
 }
 IF_RAIN = (  # '비가 오면 어떡해?'
     r"비\s*(?:가|라도|까지|이)?\s*(?:오면|내리면|온다면|쏟아지면|올\s*(?:경우|때))[^.!?]{0,14}(?:어떡|어떻|어쩌|어디|뭐|뭘|갈\s*데|대신|대안|괜찮|되|돼|바뀌)|\bwhat (?:if|happens if|(?:do|should|can) we do if|about if) it (?:rains|starts (?:raining|to rain)|is raining|should rain)|\b(?:if it rains|in case of rain)\b[^.!?]{0,24}(?:where|what|can)|(?:where|what)[^.!?]{0,28}\bif it rains\b"
-    r"|(?:如果|要是|万一|假如)?下雨(?:了)?(?:的话|时)?[^。]{0,4}(?:怎么办|去哪|怎么安排|怎么样|能去)"
+    r"|(?:如果|要是|万一|假如)?下雨(?:了)?(?:的话|时)?[^。]{0,4}(?:怎么办|去哪|怎么安排|怎么样|能去|(?:能|可以)做什么)"
 )
+RAIN_ASK = r"(?:비|눈)\s*(?:가|는|도|이)?\s*(?:안\s*)?(?:와|와요|오나요|오나|오니|올까|올까요|온대|온대요|옵니까|내려|내리나요)\s*[?？]?\s*$|\b(?:will|is) (?:it|there) (?:be |going to )?(?:rain\w*|snow\w*)\b(?![^.!?]*\bif\b)|(?:下|有)(?:雨|雪)(?:吗|么|不|没)|会(?:不会)?下(?:雨|雪)"  # 비가 오면 어떻게 하느냐가 아니라 비가 오느냐고 물었다
 SKY = r"(?:내일|모레|오늘|주말|그날|이따|오후|저녁|밤)[^.!?]{0,8}(?:비\s*(?:도|가|는)?\s*(?:안\s*)?(?:와|오|올|온)|눈\s*(?:이|도)?\s*(?:와|오|올))|날씨|\bweather\b|(?:will|is) it (?:going to )?rain|(?:明天|后天|今天|下午)[^。]{0,4}下雨|天气"
 MEAL_AT = {"lunch": r"점심[^.!?]{0,8}(?:어디|뭐|언제|몇\s*시)|(?:where|what|when)[^.!?]{0,18}lunch|午(?:饭|餐)[^。]{0,4}(?:哪|什么|几点)", "dinner": r"저녁(?:은|은요|밥|식사)?[^.!?]{0,8}(?:어디|뭐\s*먹|언제\s*먹|몇\s*시에\s*먹)|(?:where|what|when)[^.!?]{0,18}dinner|晚(?:饭|餐)[^。]{0,4}(?:哪|什么|几点)"}
 WHEN = r"(?:몇\s*시|언제)\s*(?:에|쯤|쯤에)?\s*(?:가(?!면)|도착|들러|들르|갈(?!\s*때)|닿)|몇\s*시\s*까지\s*(?:있|머|봐|보|놀)|(?:what time|when|until when) (?:do|will|are|should) we (?:get to|arrive|visit|go to|going to|reach|leave|at\b|there|be at|see)|几点(?:去|到|离开)"  # 일정에서 언제 들르는지
+DRIVE_ASK = r"\bhow (?:long|far|much time)\b[^.!?]{0,24}\b(?:drive|driving|get to|get there|reach)\b|(?:가는\s*데|까지|차로)[^.!?]{0,10}(?:얼마나|몇\s*분|몇\s*시간)|(?:到|去|开车)[^。？?]{0,12}(?:多久|多长时间|几分钟)"  # 그곳까지 차로 얼마나 걸리는지
+STAYS_THERE = r"머무|머물|있어|\b(?:stay|spend)\b|待|停留|玩|逛"
 LENGTH = r"얼마나\s*(?:머|있|봐|보)|몇\s*시간\s*(?:이나\s*)?(?:머|있|봐|보)|how long (?:do|will|are) we (?:stay|spend|there|be at|at\b|in\b)|(?:待|停留|玩)多(?:久|长)"
 
 
@@ -456,6 +608,8 @@ def plan_answer(store: Store, cond: Conditions, plan: dict, question: str, about
     say = lambda s, *row: ([pick(row, lang)], [s["id"]] if s else [])  # noqa: E731
     stops = {s["id"]: s for s in plan["stops"]}
     here = [stops[i] for i in dict.fromkeys(about) if i in stops]
+    if here and has(DRIVE_ASK) and not has(STAYS_THERE):
+        return [_drive(store, cond, plan, s["id"], store.name(s["id"], lang), lang) for s in here[:2]], [s["id"] for s in here]
     if here and (has(WHEN) or has(LENGTH)):
         return [stop_line(store, s, lang) for s in here[:2]], [s["id"] for s in here]
     if about:
@@ -538,6 +692,20 @@ def sky_line(store: Store, cond: Conditions, lang: str) -> str:
     return pick((f"{day} 예보는 {w}, 기온은 {a}~{b}도입니다.", f"The forecast for {day} is {w.lower()}, {a} to {b}°C.", f"{day}预报：{w}，{a}至{b}度。"), lang)
 
 
+RIGHT_NOW = r"오늘|지금(?!\s*(?:일정|코스))|현재|\btoday\b|\b(?:right )?now\b|今天|现在"
+
+
+def wind_line(store: Store, cond: Conditions, lang: str) -> list[str]:
+    """바람이 센지 물었을 때 예보에 적힌 세기."""
+    if source(store, cond) != "forecast":
+        return []
+    w = [store.sky("forecast", cond.day, main_region(store, cond))["wind"][h] for h in daytime(cond)]
+    n = f"{max(w):.0f}"
+    if max(w) >= store.wind_ms:
+        return [pick((f"바람은 가장 셀 때 초속 {n}m로 강하게 불 것으로 보입니다.", f"Strong wind is expected, up to {n} m/s.", f"预计风较大，最大风速每秒{n}米。"), lang)]
+    return [pick((f"바람은 가장 셀 때 초속 {n}m로 강하지 않습니다.", f"The wind is not strong, at most {n} m/s.", f"风不大，最大风速每秒{n}米。"), lang)]
+
+
 def changed_lines(store: Store, plan: dict, was: dict | None, lang: str) -> list[str]:
     """'뭐가 바뀌었어?'에 바로 앞 일정과 견준 결과로 답한다."""
     told = change_lines(store, {**plan, "diff": compare(was, plan)}, lang) if was else []
@@ -559,7 +727,7 @@ PORTS = r"목포|완도|여수|부산|진도|녹동|인천|삼천포|육지|\b(?
 BEYOND = [  # 이 서비스가 하지 못하는 일
     (r"(?:예약|예매)\s*(?:도\s*|을\s*)?(?:좀\s*|대신\s*)*(?:해(?!야)|부탁|가능|돼|되)|\b(?:can you|please|could you)\s+(?:book|reserve)|\bbook (?:me|us|it|a)\b|(?:帮|请)[^。]{0,4}(?:预订|预约|订)", ("예매나 예약은 해 드리지 못하고 일정만 짜 드립니다.", "I cannot make bookings; I only plan the itinerary.", "我不能代为预订，只能安排行程。")),
     (r"(?:숙소|호텔|펜션|게스트하우스|게하|리조트|민박)(?!\s*(?:근처|주변|앞|옆|에서|까지|로|으로))[^.!?]{0,8}(?:추천|알려|찾아|어디|있(?:나|을까|니|어\s*[?？]))|(?:recommend|suggest|find)(?:(?!\b(?:near|close to|around|by)\b)[^.!?]){0,20}(?:hotel|guesthouse|place to stay|accommodation)|where (?:should|can|do) we (?:stay|sleep)|(?:推荐|找)[^。]{0,6}(?:酒店|住宿|民宿)(?!附近|旁边|周围)|(?:酒店|住宿|民宿)(?!附近|旁边|周围)[^。]{0,4}(?:推荐|哪)", ("숙소는 안내하지 않습니다. 관광지와 음식점만 안내합니다.", "I do not cover hotels, only attractions and restaurants.", "暂不提供住宿信息，只介绍景点和餐厅。")),
-    (r"(?:렌터카|렌트카|(?<![가-힣])차)(?:는|를|을)?\s*(?:어디서\s*)?(?:빌릴|빌리는|예약|추천|업체|얼마|요금|가격)|(?:버스|택시)\s*(?:시간|노선|번호|요금|비|불러|타는)|(?:버스|대중교통)(?:로|\s*타고)[^.!?]{0,10}(?:얼마나|몇\s*분|걸리|걸려|갈\s*수)|\brental car\b|\brent a car\b|\bbus(?:es)? (?:times?|timetable|schedule|route|run)|\b(?:by|take|catch|ride) (?:a |the )?(?:bus|public transport(?:ation)?)\b|\bcall (?:me |us )?a (?:taxi|cab)|租车|公交", ("렌터카와 대중교통은 안내하지 않습니다. 이동시간은 자동차 기준입니다.", "I do not cover rental cars or public transport. Travel times are by car.", "暂不提供租车和公共交通信息，车程按自驾计算。")),
+    (r"(?:렌터카|렌트카|(?<![가-힣])차)(?:는|를|을)?\s*(?:어디서\s*)?(?:빌릴|빌리는|예약|추천|업체|얼마|요금|가격)|(?:버스|택시)\s*(?:시간|노선|번호|요금|비|불러|타는)|(?:버스|대중교통)(?:로|\s*타고)[^.!?]{0,10}(?:얼마나|몇\s*분|걸리|걸려|갈\s*수)|\brental car\b|\brent a car\b|\bbus(?:es)? (?:times?|timetable|schedule|route|run)|\b(?:by|take|catch|ride) (?:a |the )?(?:bus|public transport(?:ation)?)\b|\bcall (?:me |us )?a (?:taxi|cab)|(?<!没)(?<!没有)租车|公交|" + rules.NO_CAR, ("렌터카와 대중교통은 안내하지 않습니다. 이동시간은 자동차 기준입니다.", "I do not cover rental cars or public transport. Travel times are by car.", "暂不提供租车和公共交通信息，车程按自驾计算。")),
     (rf"(?:{PORTS})[^.!?。]{{0,16}}(?:배(?![가-힣])|배[는를가편]|여객선|페리|\bferr|\bboat|船|渡轮)|(?:배편|배로|배는|여객선|페리|\bferr\w+|\bboats?\b|船|渡轮)[^.!?。]{{0,24}}(?:{PORTS})|(?:항공권|항공편|비행기\s*(?:표|편))[^.!?]{{0,10}}(?:얼마|알려|추천|찾아|있|언제|몇\s*시|가격|요금|싼)|(?:how much|find|search|cheap\w*|price)[^.!?]{{0,24}}\b(?:flights?|airfares?|plane tickets?)\b|机票", ("항공편과 육지를 오가는 배편은 안내하지 않습니다.", "I do not cover flights or ferries to the mainland.", "暂不提供航班和往返陆地的船班信息。")),
 ]
 EXPORT = (  # 일정을 내보내는 일. '사진 저장'이나 'save it for last'처럼 다른 뜻으로 쓰는 말은 넣지 않는다
@@ -602,8 +770,26 @@ def asking(message: str) -> bool:
     return bool(re.search(r"[?？]", message)) or not courtesy(message) and bool(re.search(rf"{rules.ASK}|정보|알려|좀\s*[.!]?$|\b(?:tell|show|let) (?:me|us)\b|告诉|(?:있|없|돼|되|가능)(?:어|나|니|을까|해)?요?[\s.~]*$", message, re.I))
 
 
+INTRO = ("제주 하루 일정을 짜 드리는 AI 여행 비서입니다.", "I am an AI travel assistant that plans one-day itineraries in Jeju.", "我是为您安排济州一日行程的AI旅行助手。")
+ONLY_JEJU = ("제주의 관광지와 음식점, 하루 일정만 안내합니다.", "I only cover sights, restaurants and one-day itineraries in Jeju.", "我只介绍济州的景点、餐厅和一日行程。")
+START = ("누구와, 어느 지역을, 몇 시까지 둘러보실지 알려 주시면 일정을 짜 드리겠습니다.", "Tell me who is travelling, which part of Jeju, and until what time, and I will plan the trip.", "请告诉我和谁同行、想去济州哪个区域、玩到几点，我来为您安排行程。")
+ADJUST = ("지금 일정에서 바꾸고 싶은 점이 있으면 말씀해 주세요.", "Tell me if you would like to change anything in the itinerary.", "想调整当前行程的话，请告诉我。")
+
+
+def off_topic(message: str) -> bool:
+    has = lambda rx: bool(re.search(rx, message, re.I))  # noqa: E731
+    return not has(rules.JEJU) and (rules.other_city(message) or has(rules.OFF_TOPIC))
+
+
+def about_me(message: str) -> bool:
+    """이 서비스가 누구이고 무엇을 하는지 물었거나 제주 여행과 상관없는 말인가. 늘 같은 말로 답한다."""
+    return bool(re.search(f"{rules.CAPABLE}|{rules.WHO_ARE_YOU}", message, re.I)) or off_topic(message)
+
+
 def template_chat(message: str, lang: str, plan: dict | None = None) -> list[str]:
     """인사와 잡담에 답한다."""
+    if about_me(message):
+        return [pick(ONLY_JEJU if off_topic(message) else INTRO, lang), pick(ADJUST if plan else START, lang)]
     if re.search(THANKS, message, re.I):
         return [prompts.EXAMPLE["chat"][lang][1]]
     told = beyond(message, lang, bool(plan))

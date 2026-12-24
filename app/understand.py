@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
 from . import mentions, prompts, roles, rules
@@ -59,7 +59,7 @@ class Parsed:
 # 규칙 ----------------------------------------------------------------------
 
 
-def by_rules(text: str, store: Store, cond: Conditions, plan: dict | None, ui_lang: str, topic: list[str] | None = None, gone: list[str] | None = None) -> Parsed:
+def by_rules(text: str, store: Store, cond: Conditions, plan: dict | None, ui_lang: str, topic: list[str] | None = None, gone: list[str] | None = None, before: str = "") -> Parsed:
     """topic은 바로 앞에서 이야기한 장소, gone은 바로 앞 차례에 뺀 장소다. '거기 넣어 줘'와 '뺀 거 다시 넣어 줘'를 잇는 데 쓴다."""
     p = Parsed(lang=rules.detect_lang(text, ui_lang))
     for lang, rx in rules.SPEAK:
@@ -73,12 +73,18 @@ def by_rules(text: str, store: Store, cond: Conditions, plan: dict | None, ui_la
         _one_more(p)
     bare = blank(text, [m for m in p.mentions if m.kind in ("sight", "stop")])
     p.missing = [m for m in store.absent if re.search(m["match"], bare, re.I)]
+    if now and p.missing:  # '加上汉拿山'의 한라산은 이름이지 등산을 바란다는 말이 아니다
+        p.mentions = [m for m in p.mentions if m.kind != "taste" or not any(re.search(x["match"], m.text, re.I) for x in p.missing)]
     p.traits = {**rules.read_party(bare, bool(now)), **rules.read_traits(bare)}
     if re.search(rules.MORE_STOPS, bare, re.I) and not any(m.kind in ("taste", "food", "meal", "sight", "stop") for m in p.mentions):
         p.traits["pace"] = "packed"
+    if p.traits.get("more_adults") == 1 and rules.known_kin(bare, before):
+        del p.traits["more_adults"]
     weather = rules.read_weather(bare, any(m.kind == "day" and m.role == "trip" and m.value > cond.today for m in p.mentions))
     if weather:
         p.traits["weather"] = weather
+    if now and rules.too_dear(bare):  # '너무 비싸'는 지금 일정을 두고 하는 말이다
+        p.traits["thrifty"] = True
     p.source = {k: "rule" for k in p.traits}
     compose(p, store, cond, now)
     p.undo = bool(re.search(rules.UNDO, text, re.I)) and not p.edits and not p.extend and not p.fields.keys() & {"now", "weather", "end", "budget"}
@@ -86,7 +92,11 @@ def by_rules(text: str, store: Store, cond: Conditions, plan: dict | None, ui_la
         p.fields, p.source = {}, {}
     p.replan, p.focus = bool(re.search(rules.REPLAN, text, re.I)), bool(re.search(rules.FOCUS, text, re.I))
     alone = not p.edits and not p.extend and not p.fields and not p.about
-    p.other = bool(re.search(rules.OTHER, text, re.I)) or alone and bool(now) and (p.replan or bool(re.search(rules.OTHER_IF_ALONE, text, re.I)))
+    p.other = bool(re.search(rules.OTHER, text, re.I)) or alone and bool(now) and (p.replan or bool(re.search(rules.OTHER_IF_ALONE, text, re.I)) and not re.search(rules.OTHER_NOT_PLAN, text, re.I))
+    if now and alone and not p.other and not p.more and not any(m.kind in ("sight", "stop", "town", "area", "food") for m in p.mentions) and rules.too_far(text) and not re.search(rules.FAR_BASE, text, re.I) and not re.search(rules.ASK, text, re.I):
+        far = max((s for s in plan["stops"] if s["status"] == "todo" and s["kind"] == "place"), key=lambda s: s["leg"]["min"], default=None)
+        p.edits = [{"op": "swap", "id": far["id"], "to": None}] if far else []  # 어디가 멀다는 말이 없으면 가는 길이 가장 긴 곳을 바꾼다
+        p.notes += [f"far:{far['id']}"] if far else []
     p.intent = "edit" if p.more and not p.fresh else _intent(text, plan, p)
     return p
 
@@ -117,6 +127,9 @@ def blank(text: str, ms: list[Mention]) -> str:
     return "".join(out)
 
 
+EVENING = 1050  # '오늘 저녁에 갈 만한 데'라고 했을 때 나서는 시각
+NOON = 780  # 오전만 둘러본다고 할 때 마치는 시각
+ARRIVED = 840  # 오후에 도착한다고만 했을 때 나서는 시각
 LANDING = 60  # 비행기에서 내려 짐을 찾고 차를 빌리는 데 드는 시간
 AVOID_OF = {"culture": "museum", "art": "museum", "media-art": "museum", "history": "museum", "walk": "walk", "hiking": "hiking", "sea": "sea", "shopping": "shopping", "activity": "activity"}
 
@@ -158,6 +171,25 @@ def compose(p: Parsed, store: Store, cond: Conditions, plan: dict | None) -> Non
         if not {"start", "now"} & f.keys() and t > base_now:
             put("start", min(1380, t))
             p.notes.append("landing")
+        elif not plan and not {"day", "start", "now"} & f.keys() and base_now and not re.search(rules.LANDED, p.text, re.I):
+            put("day", cond.today + timedelta(1))  # 이미 지난 시각에 도착한다고 했으면 내일로 본다
+            put("start", min(1380, t))
+            p.notes += ["tomorrow", "landing"]
+    named = any(m.kind == "sight" and m.role not in ("skip", "other") for m in p.mentions)
+    if "start" not in f and "flight_in" not in {m.role for m in p.mentions} and (hit := rules.half_day(p.text, bool(plan), named)):
+        put("start", max(hit, base_now))  # '내일 오후에만 놀래'
+    anew = not plan or f.get("day", cond.day) != cond.day  # 다른 날을 말했으면 그날 일정을 새로 짠다
+    if anew and not named and "end" not in f and not any(m.kind == "time" for m in p.mentions) and re.search(rules.AFTERNOON_ARRIVAL, p.text, re.I):
+        f["start"], src["start"] = max(ARRIVED, base_now), "rule"  # 몇 시에 내리는지는 말하지 않았다
+        p.notes.append("arrival")
+    if not {"start", "end"} & f.keys() and base_now < NOON:
+        busy = rules.busy_afternoon(p.text, bool(plan))
+        if rules.morning_only(p.text) or busy and anew:
+            put("end", NOON)  # '내일 오후에 집에 가요. 오전에 어디 갈까요?'
+            p.notes += ["noon"] * busy
+        elif busy:
+            p.notes.append("early")  # 오후 몇 시부터인지 되묻는다
+            f.pop("day", None)
     for m in of("span", "later")[:1]:
         if "start" not in f:
             put("start", max(cond.start if plan else 0, f.get("now", base_now)) + m.value)
@@ -172,10 +204,31 @@ def compose(p: Parsed, store: Store, cond: Conditions, plan: dict | None) -> Non
     for m in [x for x in of("span", "longer", "shorter") if not x.of][:1]:
         p.extend = m.value * (1 if m.role == "longer" else -1)
         src["end"] = "rule"
+    if base_now and not plan and not {"start", "end", "now"} & f.keys() and not of("food", "want") and rules.this_evening(p.text):
+        put("start", max(base_now, EVENING))
     for m in of("time", "meal"):
         meal = m.of or ("lunch" if m.value["h"] in (11, 12, 1, 2, 3, 13, 14, 15) else "dinner")
         f.setdefault("meal_at", {})[meal] = rules.settle(m.value, meal, base_now, f.get("start"))
         src["meal_at"] = "rule"
+    for m in of("span", "meal_later", "meal_earlier")[:1] if plan else []:  # '점심 한 시간 늦춰 줘'는 하루의 길이가 아니라 그 끼니를 옮기자는 말이다
+        s = next((s for s in plan["stops"] if s["meal"] == m.of), None)
+        if s:
+            f.setdefault("meal_at", {})[m.of] = s["start"] + m.value * (1 if m.role == "meal_later" else -1)
+            src["meal_at"] = "rule"
+        p.notes.append(f"{'shift' if s else 'no_meal'}:{m.of}")
+
+    if several_days(p, plan, bool(of("day", "trip"))):
+        p.notes.append("days")
+    bare = blank(p.text, [m for m in p.mentions if m.kind in ("sight", "stop", "town")])
+    wants = lambda rx: any(not re.search(rules.NOT_WANTED, bare[: m.start()], re.I) for m in re.finditer(rx, bare, re.I))  # noqa: E731
+    p.notes += [k for k, rx in (("sunrise", rules.SEE_SUNRISE), ("sunset", rules.SEE_SUNSET), ("night", rules.NIGHT_VIEW)) if wants(rx)]
+    ages = [int(a or b or c) * 12 if a or b or c else int(d or e or g) for a, b, c, d, e, g in re.findall(rules.AGE, p.text, re.I)]
+    if ages and min(ages) < 13 * 12 and ("children" in p.traits or not re.search(rules.NOT_CHILD_AGE, p.text, re.I)):
+        n = min(ages)
+        p.notes.append(f"age:{n // 12}" if n >= 12 else f"months:{n}")  # 어린 나이에 무료로 들어가는 곳을 알려 준다
+        asking = re.search(rules.ASK, p.text, re.I) and not re.search(f"{rules.OUTING}|{rules.PLAN}|{rules.PLEASE}", p.text, re.I)  # '36개월 아기는 무료예요?'
+        if not plan and not asking and "children" not in p.traits:
+            put("children", 1)
 
     # 사람과 돈
     for k in ("adults", "children", "weather", "pace", "easy_walk", "indoor_only", "thrifty"):
@@ -269,10 +322,13 @@ def compose(p: Parsed, store: Store, cond: Conditions, plan: dict | None) -> Non
         put(m.value, m.role)
     for meal in [*f.get("meal_at", {}), *f.get("food_at", {})]:
         put(meal, "yes")
+    for meal in [x[8:] for x in p.notes if x.startswith("no_meal:")]:  # 없는 저녁을 늦춰 달라고 했을 때는 없다고만 알린다
+        f.pop(meal, None)
     loved = {m.value for m in of("taste", "want")}
     hated = {m.value for m in of("taste", "avoid") if not (m.value in loved and re.fullmatch(r"박물관|museums?|博物馆", m.text, re.I))}  # '전통은 좋은데 박물관은 말고'
     p.unwanted = sorted(hated)
-    for m in of("taste", "want"):
+    dusk = plan and "sunset" in p.notes  # 짜 둔 일정에 노을을 보고 싶다고 한 말은 사진 명소를 더 넣자는 말이 아니다
+    for m in [x for x in of("taste", "want") if not (dusk and re.fullmatch(r"노을|일몰|석양|sunsets?|日落|夕阳|晚霞", x.text, re.I))]:
         if m.value not in hated:
             more("interests", m.value)
     for v in p.likes:
@@ -353,6 +409,14 @@ def _food_swap(p: Parsed, plan: dict | None) -> str | None:
     return meals[free[0]] if free else None
 
 
+def several_days(p: Parsed, plan: dict | None, dated: bool) -> bool:
+    """하루가 넘는 일정을 짜 달라는 말인가. 여러 날 머물면서 하루만 짜 달라고 하거나, 지난 며칠을 말한 것은 아니다."""
+    has = lambda rx: bool(re.search(rx, p.text, re.I))  # noqa: E731
+    if has(rules.A_WEEK) and not dated and not has(rules.ONE_OF_DAYS):
+        return not plan or has(rules.PLAN) or has(rules.MAKE_DAYS)
+    return has(rules.SEVERAL_DAYS) and (not has(rules.ONE_OF_DAYS) or has(rules.NEXT_DAYS)) and (not plan or has(rules.PLAN) or has(rules.MAKE_DAYS))
+
+
 def _edit_stops(p: Parsed, plan: dict | None, store: Store) -> None:
     """이름난 곳의 쓰임을 일정에 넣고 빼고 바꾸는 일로 옮긴다. 일정에 이미 있는 곳을 넣어 달라는 말은 앞으로도 지키라는 뜻이다."""
     ids = lambda kind, *want: list(dict.fromkeys(m.value for m in p.mentions if m.kind == kind and m.role in want))  # noqa: E731
@@ -382,7 +446,8 @@ def _edit_stops(p: Parsed, plan: dict | None, store: Store) -> None:
     if len(out) + len(refused) == 1 and len(into) == 1 and re.search(rules.SWAP_PAIR, p.text, re.I) and (out or not stay):
         p.edits.append({"op": "swap", "id": (out + refused)[0], "to": into[0], **said(into[0])})  # '수족관 말고 섭지코지'
         visit, stay, swap, gone, refused = [], [], [], [], []
-    p.edits += [{"op": "swap", "id": i, "to": None} for i in swap]
+    other = {m.value for m in p.mentions if m.kind == "stop" and not m.named and m.value in store.places and (re.search(r"^\s*(?:은|는)?\s*말고", p.text[m.b :]) or re.search(rules.OTHER_THAN, p.text, re.I))}
+    p.edits += [{"op": "swap", "id": i, "to": None, **({"unlike": store.places[i]["category"]} if i in other else {})} for i in swap]  # '폭포 말고 다른 데'에 다른 폭포를 권하지 않는다
     p.edits += [{"op": "remove", "id": i} for i in gone if i not in swap]
     p.edits += [{"op": "add", "id": i, **said(i)} for i in (*visit, *stay)]
     p.refused += refused
@@ -441,6 +506,10 @@ def _intent(text: str, plan: dict | None, p: Parsed) -> str:
     has = lambda rx: bool(re.search(rx, text, re.I))  # noqa: E731
     if has(rules.CHAT):
         return "chat"
+    alone = not p.edits and not p.extend and not p.about and not set(p.fields) - {"interests", "food", "day", "weather"}
+    here = any(m.kind in ("sight", "stop", "town", "area") for m in p.mentions) or has(rules.JEJU)
+    if alone and (has(rules.CAPABLE) and "weather" not in p.fields or not here and has(rules.OFF_TOPIC) and not has(rules.TRIP)) or not p.edits and not here and rules.other_city(text):
+        return "chat"  # 이 서비스가 무엇을 하는지 묻거나 제주 여행과 상관없는 말
     asks = has(rules.PLEASE) or has(rules.PLAN) or has(rules.WISH)
     if has(rules.SEASON) and not asks and not p.edits and not set(p.fields) - {"day", "food", "interests"} or has(rules.INTRO) and not has(rules.PLAN) and not has(rules.WISH) and not p.edits and not set(p.fields) - {"children", "adults", "interests"} or has(rules.THANKS) and has(rules.LOOKING_BACK) and not has(rules.PLEASE) and not has(rules.WISH) or re.search(r"\bjokes?\b|농담|笑话", text, re.I):
         return "chat"
@@ -451,7 +520,7 @@ def _intent(text: str, plan: dict | None, p: Parsed) -> str:
     begging = has(rules.PLEASE) or last(rules.WISH) > last(rules.ASK)  # '…그게 됩니까. 골목도 구경하고 싶어요'
     asking = has(rules.ASK)
     still = not p.edits and not p.extend  # 일정을 고쳐 달라는 말을 읽지 못했다
-    if plan and still and not said and has(rules.SHOW_PLAN) or still and not said - {"interests"} and has(rules.EAT_ASK) and not has(rules.TRIP):
+    if plan and still and not said and has(rules.SHOW_PLAN) or still and not said - {"interests", *(() if plan else ("thrifty",))} and has(rules.EAT_ASK) and not has(rules.TRIP):
         return "ask"
     if still and not begging:
         if has(rules.THANKS) and not has(rules.ADD_ANY) and (not said - {"day", "interests"} if plan else not planning or has(rules.LOOKING_BACK)):
@@ -462,8 +531,24 @@ def _intent(text: str, plan: dict | None, p: Parsed) -> str:
         return "chat"
     if p.fresh:
         return "plan"
-    if "early" in p.notes and not said:
+    if not said and plan and any(x in ("early", "days") or x.startswith(("shift:", "no_meal:")) for x in p.notes):
         return "edit"
+    if still and (has(rules.SUNSET_ASK) or has(rules.SUNRISE_ASK)) and said <= {"day", "interests", "regions"} and not begging and not planning:
+        return "ask"  # '해가 지는 시간은?'
+    if still and has(rules.ASK_WIND) and said <= {"day", "interests"} and not has(rules.TRIP):
+        return "ask"  # '今天风大吗？去哪里好？'
+    if plan and "meal_at" in said and any(m.kind == "time" and m.role == "meal" and roles.moved_meal(text, m) for m in p.mentions):
+        return "edit"  # '점심 좀 일찍 먹을 수 있을까? 11시 반쯤'
+    if not plan and still and "start" in said and asking and has(rules.TONIGHT) and not said & {"food", "food_at"}:
+        return "plan"  # 'What can two of us do tonight?'
+    if plan and ("stay" in said and not p.about or "thrifty" in said and rules.too_dear(text)):
+        return "edit"  # '수족관에 한 시간 더 있으면 안 될까?', '좀 더 싸게 안 될까?'
+    if not plan and still and asking and not begging and not planning and said and said <= {"children", "interests"} and "children" in said and not has(rules.OUTING):
+        return "ask"
+    if not plan and still and said <= {"interests", "regions"} and has(rules.SEE_SUNSET) and has(r"어디|\bwhere\b|哪") and not begging:
+        return "ask"
+    if still and said == {"interests"} and has(rules.REMARK) and not asks and not asking and not planning:
+        return "chat"
     where = rules.WHERE_GO + (f"|{rules.WHAT_TO_DO}" if "weather" in said else "")  # 'What should we do in Seogwipo on a rainy day?'
     rest = re.sub(where, " ", text, flags=re.I)  # 'where can we go'의 can we는 부탁이 아니다
     if not plan and still and rest != text and not re.search(f"{rules.PLEASE}|{rules.WISH}|{rules.TRIP}", rest, re.I) and said <= {"weather", "interests", "regions", "start_place"}:
@@ -523,6 +608,8 @@ def merge(p: Parsed, found: list[dict] | None, store: Store, cond: Conditions, p
         words, tag = str(x.get("words", "")).strip(), x.get("tag")
         if tag == "healing" and re.search(r"느긋|천천히|여유|쉬엄|\bslow|relaxed|慢慢|悠闲", words, re.I) and p.traits.get("pace"):
             continue  # 느긋하게 다니겠다는 말은 속도로 이미 읽었다
+        if plan and any(re.search(m["match"], words, re.I) for m in p.missing):
+            continue  # '한라산 정상 넣어 줘'는 자료에 없는 곳의 이름이다
         if tag in INTERESTS and tag not in known:
             if _wanted(p, words):
                 p.likes.append(tag)

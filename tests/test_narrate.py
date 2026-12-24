@@ -1,10 +1,12 @@
 """모델이 쓴 문장을 사실과 견주는 검사. 작은 모델이 실제로 틀렸던 문장을 본으로 삼는다."""
 
+from datetime import date
+
 import pytest
 from helpers import conditions
 
 from app import answers, claims, guard, narrate
-from app.facts import ask_facts, plan_facts
+from app.facts import Facts, ask_facts, plan_facts
 from app.guard import objection, split_sentences
 from app.trip import make_plan
 from app.wording import josa, left_out, listing, polite
@@ -237,3 +239,76 @@ def test_the_task_is_not_read_aloud(store, lang, sentence, why):
     from app.facts import Facts
 
     assert objection(store, Facts().finish(), sentence, lang) == why
+
+
+@pytest.mark.parametrize(("sentence", "lang", "why"), [
+    ("동문재래시장에서는 현금이 필요합니다.", "ko", "claim"), ("Most places accept cards or digital payments.", "en", "claim"), ("这里只能用现金。", "zh", "claim"),
+    ("모든 장소에서 유모차로 다닐 수 있습니다.", "ko", "claim"), ("Every stop has parking.", "en", "claim"), ("所有景点都可以推婴儿车。", "zh", "claim"),
+    ("아쿠아플라넷 제주는 교통이 편리합니다.", "ko", "claim"), ("Aqua Planet Jeju is conveniently located.", "en", "claim"), ("Aqua Planet济州交通便利。", "zh", "claim"),
+    ("Seopjikoji is safe in the rain.", "en", "weather"), ("涉地可支下雨也很安全。", "zh", "weather"), ("섭지코지는 강풍일 때도 안정적입니다.", "ko", "weather"), ("아쿠아플라넷 제주는 실내라 안정감 있습니다.", "ko", "tone"), ("섭지코지는 흐림 날에도 산책할 수 있습니다.", "ko", "tone"), ("섭지코지는 비가 와도 사진을 잘 찍을 수 있습니다.", "ko", "weather"),
+    ("I cannot plan it from the provided facts.", "en", "prompt"),
+    ("제주목 관아는 사적이라 역사감이 있습니다.", "ko", "tone"),
+    ("아쿠아플라넷 제주는 실내에 있고 " + "아이들과 함께 보기 좋으며 " * 6 + "편안합니다.", "ko", "tone"),
+    ("Aqua Planet Jeju keeps everyone dry.", "en", None), ("Aqua Planet济州很适合孩子。", "zh", None),
+])
+def test_claims_without_a_source(store, rainy_plan, sentence, lang, why):
+    """실제 대화에서 새어 나온 문장들. 자료에 없거나 이 일정에 맞지 않는 말이다."""
+    cond, plan = rainy_plan
+    assert objection(store, plan_facts(store, cond, plan, lang), sentence, lang) == why
+
+
+@pytest.mark.parametrize("sentence", ["行程中不再包含曰钟美术馆。", "예산을 5만원으로 줄였습니다."])
+def test_the_model_does_not_retell_the_change(sentence):
+    assert guard.RETOLD.search(sentence)
+
+
+@pytest.mark.parametrize(("sentence", "lang", "why"), [
+    ("협재해수욕장은 노을을 보기에 좋습니다.", "ko", "time"), ("Hyeopjae Beach is lovely as the sun sets.", "en", "time"), ("挟才海水浴场适合拍照看日落。", "zh", "time"),
+    ("협재해수욕장은 해돋이를 보기에 좋습니다.", "ko", "time"), ("협재해수욕장은 물이 얕고 모래가 흽니다.", "ko", None),
+])
+def test_the_sun_is_not_there_at_that_hour(real, sentence, lang, why):
+    """낮에 들르는 곳에서 해가 뜨고 지는 모습을 본다고 하지 않는다."""
+    cond = conditions(regions=["west"], start_place="hyeopjae", day=date(2026, 12, 23), start=540, end=1140)
+    plan = make_plan(real, cond, {}).plan
+    f = plan_facts(real, cond, plan, lang)
+    f.visit["hyeopjae-beach"] = {600, 630}
+    f.ids.add("hyeopjae-beach")
+    assert (objection(real, f, sentence, lang) == "time") == (why == "time")
+
+
+@pytest.mark.parametrize(("lang", "text", "why"), [
+    ("ko", "우도는 야경을 감상할 수 있는 곳입니다.", "time"), ("en", "Udo Island provides dramatic night views of the sea.", "time"), ("zh", "牛岛有夜景灯光。", "time"),
+    ("ko", "우도는 밤까지 여는 곳입니다.", "time"), ("en", "Udo Island gives you a striking night-time scene.", "time"),
+    ("ko", "우도는 바람이 불어도 풀밭이 아름답습니다.", "weather"), ("en", "Udo Island is perfect for a calm, wind-resistant stop.", "weather"), ("en", "Udo Island gives a calm start to the day in strong wind.", "weather"), ("zh", "牛岛适合在风中感受大海。", "weather"),
+    ("ko", "우도는 버스 정류장에서 가깝습니다.", "claim"), ("en", "Udo Island is close to a bus stop.", "claim"), ("zh", "牛岛就在公交站旁边。", "claim"), ("en", "Udo Island has three waterfalls.", "claim"),
+    ("ko", "우도는 섬을 한 바퀴 돌며 바다를 볼 수 있습니다.", None),
+])
+def test_claims_the_data_does_not_hold(real, lang, text, why):
+    """밤 풍경, 바람을 막아 준다는 말, 버스 정류장은 자료에 없다."""
+    cond = conditions(lang=lang, children=0, start=540, end=1080, now=0, day=date(2026, 12, 23), must=["udo-island"])
+    assert objection(real, plan_facts(real, cond, make_plan(real, cond, {}).plan, lang), text, lang) == why
+
+
+def test_night_views_where_the_lights_are_on(real):
+    facts = Facts(day=date(2026, 12, 22), ids={"cheonjiyeon-waterfall"}, visit={"cheonjiyeon-waterfall": {1140, 1200}})
+    assert not guard.wrong_light(real, facts, {"cheonjiyeon-waterfall"}, "천지연폭포에서 야경을 볼 수 있습니다.")
+    facts.visit = {"cheonjiyeon-waterfall": {550, 600}}
+    assert guard.wrong_light(real, facts, {"cheonjiyeon-waterfall"}, "천지연폭포에서 야경을 볼 수 있습니다.")
+
+
+def test_a_stroller_at_every_stop(real):
+    easy, hard = ([{"id": i, "kind": "place"} for i, p in real.places.items() if (p["stroller"] == "ok") == ok][:3] for ok in (True, False))
+    say = "모든 장소에 유모차로 다닐 수 있습니다."
+    assert guard.every_stop(real, Facts(plan={"stops": easy}), say) and not guard.every_stop(real, Facts(plan={"stops": easy + hard}), say)
+
+
+def test_a_name_that_starts_like_a_linking_word(real):
+    """문장 앞의 So를 떼면서 Soesokkak의 앞 글자까지 떼지 않는다."""
+    assert guard.LINK.sub("", "Soesokkak Estuary is a deep inlet.") == "Soesokkak Estuary is a deep inlet."
+    assert guard.LINK.sub("", "So, the market is next.") == "the market is next."
+    assert guard.LINK.sub("", "所以，市场很近。") == "市场很近。"
+
+
+@pytest.mark.parametrize(("lang", "sentence"), [("ko", "고성 고기국수집에서 고기국수를 드시면 흑돼지 맛을 느낄 수 있습니다."), ("ko", "고성 고기국수집은 지역 동부에 있습니다.")])
+def test_a_taste_nobody_wrote_down(store, facts, lang, sentence):
+    assert objection(store, facts, sentence, lang)

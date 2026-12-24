@@ -89,6 +89,10 @@ class Store:
     def region_of(self, nid: str) -> str:
         return self.node(nid)["region"]
 
+    def lit_at_night(self, pid: str) -> bool:
+        """해가 진 뒤에 불을 밝히거나 야시장이 선다고 자료에 적힌 곳인가."""
+        return bool(re.search(r"\blit at night\b|\bnight market in the evening\b", self.places[pid]["summary"]["en"]))
+
     @cached_property
     def aliases(self) -> list[tuple[str, str, str]]:
         """(정규화한 이름, 종류, id). 긴 이름이 먼저 온다."""
@@ -99,6 +103,7 @@ class Store:
         for r in self.restaurants.values():
             for lang in ("ko", "en", "zh"):
                 rows.add((norm(r[lang]), "restaurant", r["id"]))
+            rows.add((norm(re.sub(r"\s+(?:본점|\S+점)$", "", r["ko"])), "restaurant", r["id"]))  # '은희네해장국 본점'을 '은희네해장국'이라고 부른다
         for h in self.hubs.values():
             for a in [h["ko"], h["en"], h["zh"], *h["aliases"]]:
                 rows.add((norm(a), "hub", h["id"]))

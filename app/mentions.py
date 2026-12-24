@@ -61,7 +61,7 @@ SPANS = [
     (rf"(?<!这)(?<!中间)({rules.ZH_N}|半|(?<!这)几)\s*(?:多|来)?个?(半)?多?(?:小时|钟头)|({rules.ZH_N})个(半)?钟(?!头)", 60), (rf"({rules.ZH_N}|\d{{1,3}})\s*分钟", 1),
 ]
 WORD_N = {"half an": 0.5, "半": 0.5, "couple of": 2, "couple more": 2, "another": 1, "두어": 2, "서너": 3, "几": 3, "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
-ALL_DAY = [(r"반나절|\bhalf[ -]?(?:a[ -])?day\b|半天", 240), (r"하루\s*종일|온종일|당일치기|하루\s*(?:코스|일정|여행)|\ball day\b|\bfull[ -]day\b|\bone full day\b|\bday trip\b|\bwhole day\b|\bone[ -]day\b|一整天|整天(?!都?[跟和说讲问吵闹])|一日游", 540)]
+ALL_DAY = [(r"반나절|\bhalf[ -]?(?:a[ -])?day\b|半天", 240), (r"하루\s*종일|온종일|당일치기|하루\s*(?:코스|일정|여행)|\ball day\b|\bfull[ -]day\b|\bone full day\b|(?<!\d )(?<!\d-)(?<!two )(?<!two-)(?<!three )(?<!three-)\bday trip\b|\bwhole day\b|\bone[ -]day\b|一整天|整天(?!都?[跟和说讲问吵闹])|一日游", 540), (r"\b(?:an? |another )?(?:extra |additional |more )?half[- ]hour\b", 30)]
 AHEAD = {"하루": 1, "이틀": 2, "사흘": 3, "나흘": 4, "닷새": 5}
 DAYS = [
     (r"글피|大后天", 3), (r"내일\s*모레|모레|day after tomorrow|后天", 2), (r"내일|(?<![가-힣])낼|\btmrw?\b|\btomm?orr?ow\b|明天|明日|明儿|明早|明晚", 1),
@@ -73,7 +73,7 @@ AREAS = {
 }
 MEALS = {
     "lunch": r"점심(?:\s*(?:식사|밥))?(?!\s*(?:때|시간|무렵|쯤|나절))|\blunch\b|午饭|午餐|中饭|中午(?!那|的)(?=[^，。]{0,6}(?:吃|顿|面|饭|嗦))",
-    "dinner": r"(?:夜晚|晚上)(?=食)|저녁(?:\s*(?:식사|밥))?(?!\s*에(?![^.!?]{0,14}(?:먹|식사|고기|회)))(?!\s*(?:때|시간|무렵|쯤|에\s*(?:도착|돌아)|\S{0,2}\s*(?:\d|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시))|\b(?:dinner|supper)\b|晚饭|晚餐|晚上(?=[^，。]{0,4}(?:吃|顿))",
+    "dinner": r"(?:夜晚|晚上)(?=食)|저녁(?:\s*(?:식사|밥))?(?!\s*에(?![^.!?]{0,14}(?:먹|식사|고기|회)))(?!\s*(?:때|시간|무렵|쯤|전(?:에|까지)|에\s*(?:도착|돌아)|\S{0,2}\s*(?:\d|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시))|\b(?:dinner|supper)\b|晚饭|晚餐|晚上(?=[^，。]{0,4}(?:吃|顿))",
 }
 
 
@@ -101,7 +101,7 @@ def _days(text: str, today: date) -> list[tuple]:
     for rx, month, day in rules.HOLIDAYS:
         for m in re.finditer(rx, low):
             put(m, rules._date(today, month, day))
-    for m in re.finditer(r"(\d{1,2})\s*[월月]\s*(\d{1,2})\s*[일日号]", text):
+    for m in re.finditer(r"(\d{1,2})\s*[월月]\s*(\d{1,2})(?:\s*[일日号]|(?=\s*天气))", text):
         put(m, rules._date(today, int(m[1]), int(m[2])))
     for m in re.finditer(rf"\b({rules.MONTHS})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b|\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({rules.MONTHS})\b", low):
         name = (m[1] or m[4])[:3]
@@ -114,7 +114,7 @@ def _days(text: str, today: date) -> list[tuple]:
     for i, rx in enumerate(rules.WEEKDAYS):
         for m in re.finditer(rf"(다음\s*주\s*|\bnext\s+|下个?)?(?:{rx})", low):
             put(m, today + timedelta((7 - today.weekday()) + i if m[1] else (i - today.weekday()) % 7))
-    for m in re.finditer(r"(?<![\d박月월])(?<!박 )(\d{1,2})\s*일(?!\s*(?:동안|간|째|정도|차|권|곱|뒤|후|있다))|(?<![\d月])(\d{1,2})\s*[号日](?!线|楼|店|门)|\bthe (\d{1,2})(?:st|nd|rd|th)\b(?! (?:stop|place|one|floor|birthday|wedding|time))", low):
+    for m in re.finditer(r"(?<![\d박月월])(?<!박 )(\d{1,2})\s*일(?!\s*(?:동안|간|째|정도|치|차|권|곱|뒤|후|있다))|(?<![\d月])(\d{1,2})\s*[号日](?!线|楼|店|门)|\bthe (\d{1,2})(?:st|nd|rd|th)\b(?! (?:stop|place|one|floor|birthday|wedding|time))", low):
         n = int(next(g for g in m.groups() if g))
         if 1 <= n <= 31:
             put(m, rules._date(today, today.month if n >= today.day else today.month % 12 + 1, n))
@@ -177,6 +177,14 @@ def _short_name(r: dict) -> str:
     return "|".join(names)
 
 
+NOT_THIS_DISH = r"(?P<ko>[가-힣]{2,8})\s*말고\s*(?:좀\s*)?(?:다른|딴)|\b(?:something other than|anything but|instead of|not) (?:the |a )?(?P<en>[a-z]{3,}(?: [a-z]{4,})?)\b|(?:不(?:想|要)?吃|不要)(?P<zh>[一-鿿]{2,5}?)(?=[，。,]|换|想)"
+
+
+def _serves(r: dict, word: str) -> bool:
+    """이름이나 대표 메뉴에 이 말이 들어 있는가."""
+    return any(word.lower().replace(" ", "") in x.lower().replace(" ", "") for x in (r["ko"], r["en"], r["zh"], *r["menu"].values()))
+
+
 def _by_order(text: str, stops: list[dict]) -> list[tuple]:
     """'두 번째', '맨 끝', '마지막 두 곳'처럼 순서로 가리킨 방문."""
     out = []
@@ -202,7 +210,8 @@ def _its_town(m: Mention, text: str, stops: list[dict], store: Store) -> str | N
     hits = [s["id"] for s in stops if any(store.name(s["id"], k).lower().startswith(n) for k in ("ko", "en", "zh") for n in names if len(n) > 1)]
     after, before = text[m.b :], text[: m.a]
     drop = re.search(rf"{rules.REMOVE_AFTER}|{rules.REFUSE_AFTER}|^\s*(?:은|는|을|를)?\s*(?:다른|딴)", after, re.I) or re.search(rf"\b(?:{rules.REMOVE_WORDS}|replace|swap|change)\s*$|(?:去掉|删掉|删除|取消|把)\s*$", before, re.I)
-    return hits[0] if len(hits) == 1 and drop else None
+    longer = re.search(r"^\s*(?:에서|에)?\s*[^.!?]{0,10}(?:시간|분|반)\s*(?:만\s*|정도\s*)?더\s*(?:있|머물|놀|보|구경|둘러)|^[^，。]{0,3}(?:多|再)(?:待|玩|留|逛)", after) or re.search(r"\b(?:more|extra|longer|another)\b[^.!?]{0,20}\b(?:at|in)\s*(?:the\s+)?$", before, re.I)
+    return hits[0] if len(hits) == 1 and (drop or longer) else None
 
 
 def _pointed(text: str, plan: dict | None, topic: list[str], gone: list[str], first: int) -> tuple[int, int, str, str | None] | None:
@@ -252,6 +261,13 @@ def find(text: str, store: Store, plan: dict | None, today: date, topic: list[st
             put(m.start(), m.end(), "town", "jungmun")
     for m in generic(text, store, stops, names):
         put(m["a"], m["b"], "stop", m["id"], False)
+    if than := re.search(rules.OTHER_THAN, text, re.I):  # 여럿을 싸잡아 말해도 일정에 있는 그 종류를 바꾸자는 말이다
+        kind = next((k for k, rx in rules.GENERIC.items() if any(re.fullmatch(rx, w, re.I) for w in (than[1], than[1] + "e", than[1] + (than[2] or "")))), None)
+        mine = [s["id"] for s in stops if s["kind"] == "place" and s["status"] == "todo" and store.places[s["id"]]["category"] == kind]
+        step = (than.end() - than.start(1)) / max(1, len(mine))
+        for i, pid in enumerate(mine):
+            put(than.start(1) + round(i * step), than.start(1) + round((i + 1) * step), "stop", pid, False)
+            out[-1].role, out[-1].sure = "replace", True
     for x in _by_order(text, stops):
         put(*x, False)
     for m in out:
@@ -268,6 +284,16 @@ def find(text: str, store: Store, plan: dict | None, today: date, topic: list[st
     for rows in (_days(text, today), _money(text), _spans(text)):
         for x in rows:
             put(*x)
+    for m in re.finditer(NOT_THIS_DISH, text, re.I):  # '해장국 말고 다른 거 먹고 싶어'의 해장국은 일정에 있는 그 음식점이다
+        g = next(k for k, v in m.groupdict().items() if v)
+        if any(re.fullmatch(rx, m[g], re.I) for rx in rules.FOOD_WORDS.values()):
+            continue  # '국수 말고 다른 거'는 국수를 빼 달라는 말이다
+        meal = next((s["id"] for s in stops if s["kind"] == "meal" and s["status"] != "done" and _serves(store.restaurants[s["id"]], m[g])), None)
+        if meal and not any(x.value == meal for x in out):
+            put(m.start(g), m.end(g), "stop", meal, False)
+        for x in out:
+            if meal and x.value == meal and x.a < m.end(g) and m.start(g) < x.b:
+                x.role, x.sure = "replace", True
     for area, rx in AREAS.items():
         for m in re.finditer(rx, text, FLAGS):
             put(m.start(), m.end(), "area", area)

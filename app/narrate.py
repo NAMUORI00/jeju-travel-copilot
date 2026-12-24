@@ -203,6 +203,8 @@ def notice_lines(store: Store, cond: Conditions, plan: dict, lang: str) -> list[
 
 def template_failed(cond: Conditions, code: str, lang: str) -> list[str]:
     now, end, clock = hhmm(max(cond.now if cond.day == cond.today else 0, cond.start)), hhmm(cond.end), hhmm(cond.now)
+    if code == "none" and cond.end <= 420:
+        return [pick((f"{now}부터 {end}까지는 이른 시간이라 들를 수 있는 곳이 없습니다. 아침 이후의 시간으로 다시 말씀해 주세요.", f"Nothing I can plan is open between {now} and {end}. Please give me a time after the morning opens up.", f"{now}到{end}时间太早，没有可以安排的地方，请换成早上以后的时间。"), lang)]
     return [pick({
         "past": (f"마치는 시각({end})이 지금 시각({clock})보다 이릅니다. 마치는 시각이나 날짜를 다시 알려 주세요.", f"It is already {clock}, so there is no time left before {end}. Please give me another finishing time or day.", f"现在是{clock}，到{end}已经没有时间了，请重新告诉我结束时间或日期。"),
         "order": (f"끝나는 시각은 출발 시각 {now}보다 늦어야 합니다. 시각을 다시 알려 주세요.", f"The end time must be later than the start time {now}. Please give me another time.", f"结束时间需要晚于出发时间{now}，请重新告诉我时间。"),

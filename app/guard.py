@@ -9,13 +9,16 @@ import re
 from collections.abc import AsyncIterator
 
 from . import claims, prompts, rules
+from .clock import sun_times
 from .facts import NOT_TIME, Facts, read_money, read_spans, readings
 from .store import Store, norm
 from .wording import polite
 
 POLITE = re.compile(r"(?:니다|니까|세요|시오|까요|어요|아요|에요|예요|해요|네요|지요|죠)[.?~]*$")
 COMMON = {"용암동굴", "熔岩洞", "熔岩洞窟", "lavatube", "곶자왈", "gotjawal"}  # 한 곳의 다른 이름이지만 보통 낱말로도 쓰는 것
-RETOLD = re.compile(r"뺐(?:습|어|는)|\b(?:removed|left out)\b|去掉了|(?:추가|변경|대체|조정)(?:했|하였|됐|되었)|넣(?:었|어\s*(?:주|드|줬))|바꿨|바꾸었|옮겼|\b(?:added|replaced|swapped|changed|moved)\b|(?:换成|替换|新增|加入|调整)了?")
+RETOLD = re.compile(r"뺐(?:습|어|는)|줄였|늘렸|不再(?:包含|安排|去)|已去掉|\b(?:removed|left out)\b|去掉了|(?:추가|변경|대체|조정)(?:했|하였|됐|되었)|넣(?:었|어\s*(?:주|드|줬))|바꿨|바꾸었|옮겼|\b(?:added|replaced|swapped|changed|moved)\b|(?:换成|替换|新增|加入|调整)了?")
+MY_DOING = re.compile(r"\bI(?:['’]ve| have|['’]ll| will)? (?:remove|add|replace|swap|move|change|skip|drop|exclude)d?\b|(?:제가|저는)[^.]{0,30}(?:뺐|넣|바꿨|바꾸|추가|제외)|我(?:已|把|将)?[^，。]{0,10}(?:去掉|加上|换成|删)", re.I)  # 일정을 바꾸는 것은 프로그램이다
+BLACK_PORK = re.compile(r"흑돼지|\bblack[- ]pork\b|黑猪", re.I)
 SUMMARY = re.compile(r"(?:일정|코스)(?:입니다|이에요|을 (?:구성|준비|마련|짰|계획))|^(?:we|i)(?:['’]ve| have)? (?:planned|included|put together|arranged|prepared)\b|\b(?:itinerary|plan|schedule) (?:includes?|starts?|begins?|covers?|has|takes)\b|行程(?:包括|包含|安排|从|共|有|是)|共(?:有|计)?\s*\d+\s*(?:处|个)|最后一站", re.I)
 BARE = re.compile(r"추천(?:합니다|드립니다|해\s*드립니다)|\b(?:I|we) (?:recommend|suggest)\b|推荐|[,，.。、\s]|(?:을|를|과|와|은|는|이|가)(?=$)|\band\b|\bthe\b|和|以及|及|您", re.I)
 OUTSIDE = re.compile(r"야외|실외|바깥|\boutdoors?\b|\boutside\b|户外|室外")
@@ -25,24 +28,35 @@ WEATHER = {
     "wind": re.compile(r"바람|강풍|\bwind(?:y|s)?\b|(?:大|强|有|刮)风|风(?:大|力|很)", re.I),
 }
 TWICE = re.compile(r"(비가 와도|비가 오는 날|even in the rain|in the rain|雨天|下雨).*\1", re.I)  # 한 문장에서 같은 말을 되풀이함
-FINE = re.compile(r"괜찮|좋|적합|알맞|편하|편안|안심|즐길|즐기|(?:볼|갈|다닐|할|머물|걸을|실) 수 있|상관없|걱정 ?없|문제 ?없|\b(?:suit\w*|fine|enjoy\w*|great|perfect|good|ideal|comfortabl\w*|works?|whatever|no problem)\b|\bcan (?:still )?(?:visit|see|walk|explore|go)\b|适合|可以|也能|能够|安心|方便|不受|没问题|不影响", re.I)
+FINE = re.compile(r"괜찮|안전|안정|가능(?!성)|\bstable\b|稳定|잘 (?:찍|보(?!호))|安全|\bsafe(?:ly)?\b|좋|적합|알맞|편하|편안|안심|즐길|즐기|(?:볼|갈|다닐|할|머물|걸을|실) 수 있|상관없|걱정 ?없|문제 ?없|\b(?:suit\w*|fine|enjoy\w*|great|perfect|good|ideal|comfortabl\w*|works?|whatever|no problem)\b|\bcan (?:still )?(?:visit|see|walk|explore|go)\b|适合|可以|也能|能够|安心|方便|不受|没问题|不影响", re.I)
 CARE = re.compile(r"않|말고|마세요|피하|어렵|어려|힘들|위험|미끄|불편|못|우산|비옷|챙기|\bnot\b|n't|avoid|umbrella|raincoat|slippery|unless|不建议|不适合|不能|不宜|避|难|不便|雨伞|雨衣|带", re.I)
 ABSENT = re.compile(r"빼|뺐|뺀|제외|못|없|않|아니|어렵|어려|대신|피하|피해|닫|휴관|휴무|쉬|마감|모자라|부족|left out|\bnot\b|n't|\bno\b|closed|instead|avoid|skip|没|未|不|避|关|代替", re.I)
-OPENING = re.compile(r"문(?:은|을|이)\s[^,.]{0,14}(?:열|닫)|까지(?:는|만|도)?\s*(?:입장|들어)|(?:get in(?:to)?|enter)\b[^.,]*\b(?:until|till|by|before|as late as)\b|\bshuts?\b|最晚|(?:之前|前|截止)[^，。]{0,4}(?:入场|入园|进)|开馆|운영|영업|개장|폐장|문을?\s*(?:열|닫)|입장\s*(?:마감|가능)|\bopen(?:s|ing)?\b(?!-)|\bclos(?:e|es|ing|ed)\b(?!-)|last (?:admission|entry)|营业|开放|闭馆|关门|停止入场|开门", re.I)
+OPENING = re.compile(r"\b(?:cannot|can't|can not) (?:go|visit|enter|get)\b[^.,]*\bbefore\b|전에는\s[^.]{0,14}(?:수\s*없|못)|(?:之前|前)不能|문(?:은|을|이)\s[^,.]{0,14}(?:열|닫)|까지(?:는|만|도)?\s*(?:입장|들어)|(?:get in(?:to)?|enter)\b[^.,]*\b(?:until|till|by|before|as late as)\b|\bshuts?\b|最晚|(?:之前|前|截止)[^，。]{0,4}(?:入场|入园|进)|开馆|운영|영업|개장|폐장|문을?\s*(?:열|닫)|입장\s*(?:마감|가능)|\bopen(?:s|ing)?\b(?!-)|\bclos(?:e|es|ing|ed)\b(?!-)|last (?:admission|entry)|营业|开放|闭馆|关门|停止入场|开门", re.I)
 NOT_MISS = re.compile(r"놓치지\s*(?:않|말|마)|놓칠\s*수\s*없|(?:won't|will not|don't|do not|not to|not)\s+(?:be\s+)?miss(?:ed)?|(?:不会|不容|不可|不要|别)错过", re.I)  # 빠졌다는 말이 아니다
 LATER = re.compile(r"(?:그친|갠|개인|맑은|다른)\s*날|다음에|다음\s*기회|\banother (?:day|time)\b|\bnext time\b|(?:rain|weather) has (?:stopped|cleared)|\bclear day\b|晴天|改天|下次|雨停", re.I)  # 오늘 간다는 말이 아니다
 PROMISE = re.compile(r"(?:예매|예약|발권|결제|주문|전화|연락|문의)[^.]{0,14}(?:두었|뒀|두겠|놓았|놓겠|드렸|드리겠|했습니다|하겠습니다)|(?:그치면|바뀌면|되면|나면|열리면)[^.]*알려\s*드리|확인해\s*(?:두었|뒀|두겠)|\bI(?:'ve| have)?\s+(?:already\s+)?(?:booked|reserved|called|phoned|ordered|bought)\b|\bI(?:'ll| will)\s+(?:book|reserve|call|phone|order|buy|let you know (?:when|as soon as|if)|notify)\b|(?:帮|替|为)[您你][^，。]{0,6}(?:预订|预约|订|购买)(?:好|了|到)|我[^，。]{0,8}(?:打电话|预约好|预订了|订好)|会[^，。]{0,6}通知您|(?:预订|预约|订)好了", re.I)
 PAST = re.compile(r"(?:관람|방문|이동|도착|구경|식사|감상|체험)(?:을|를)?\s*(?:했|하였)습니다")
 SPOT_RX = re.compile(r"[가-힣A-Za-z0-9]{2,12}(?:박물관|미술관|기념관|해변|해수욕장|폭포|오름|수목원|공원|시장|뮤지엄|갤러리|전시관|테마파크|아쿠아리움|도서관|식물원|동물원|정원)|(?:[A-Z][a-z]+\s){1,4}(?:Museum|Beach|Falls|Park|Market|Garden|Gallery|Cave|Aquarium|Library)|[一-鿿]{2,8}(?:博物馆|美术馆|海滩|海水浴场|瀑布|公园|市场|植物园|水族馆|图书馆)")
-LINK = re.compile(r"^(?:그래서|따라서|그러므로|그러니|또한|그리고|So|Therefore|Also|And|所以|因此|另外|而且)[,，]?\s*")
-INSIDE = re.compile(r"\[\s*(?:사실|질문|말|이미 한 말|FACTS?|QUESTION|MESSAGE|ALREADY SAID|事实|问题|话|已经说过的话)\s*\]|\bthe facts\b|(?:주어진|제공된|위의?) 사실|(?:提供|给出)的事实", re.I)  # 지시문에만 있는 말
+LINK = re.compile(r"^(?:그래서|따라서|그러므로|그러니|또한|그리고|(?:So|Therefore|Also|And)\b|所以|因此|另外|而且)[,，]?\s*")
+INSIDE = re.compile(r"\[\s*(?:사실|질문|말|이미 한 말|FACTS?|QUESTION|MESSAGE|ALREADY SAID|事实|问题|话|已经说过的话)\s*\]|\b(?:the|provided|given)(?: provided| given)? facts\b|(?:주어진|제공된|위의?) 사실|(?:提供|给出)的事实", re.I)  # 지시문에만 있는 말
 ENTRY = re.compile(r"입장|들어|매표|admission|entry|\benter\b|get in|ticket (?:sales|desk)|check-in|入场|入园|售票|进", re.I)
 SHUT = re.compile(r"닫|운영|영업|폐장|\bclos(?:e|es|ing)\b|\bopen\b|闭馆|关门|营业|开放", re.I)
 FAME = re.compile(r"유명|소문난|이름난|맛집|인기|원조|\b(?:famous|renowned|popular|well[- ]known|award\w*|best)\b|有名|出名|著名|知名|人气|受欢迎|网红|老字号", re.I)
-TASTY = re.compile(r"맛있|일품|별미|진한|깊은\s*맛|담백|구수|푸짐|신선|싱싱|정성|\b(?:delicious|tasty|flavou?rful|savou?ry|hearty|authentic|fresh\w*|rich)\b|好吃|美味|可口|浓郁|鲜美|新鲜|地道|正宗", re.I)
+TASTY = re.compile(r"맛있|맛[을이]\s*(?:느|즐|볼|나)|일품|별미|진한|깊은\s*맛|담백|구수|푸짐|신선|싱싱|정성|\btaste of\b|\b(?:delicious|tasty|flavou?rful|savou?ry|hearty|authentic|fresh\w*|rich)\b|好吃|美味|可口|浓郁|鲜美|新鲜|地道|正宗", re.I)
+PAYING = re.compile(r"현금|(?:신용|체크)?카드(?:로|를|도|만|는|\s*결제)|\bcash\b|\b(?:credit|debit) cards?\b|\bcards? (?:payments?|or\b|are|is)|\b(?:accept|take)s? cards?\b|\bdigital payments?\b|现金|刷卡|移动支付|信用卡", re.I)  # 자료에 없는 결제 방법
+EVERY_STOP = re.compile(r"모든\s*(?:장소|곳|관광지)|(?:장소|곳)\s*모두|\b(?:every|all)(?: of)?(?: the| these)? (?:stops?|places?|sights?)\b|(?:所有|每个|全部)(?:的)?(?:景点|地方|地点)|(?:景点|地方|地点)(?:都|全部)", re.I)
+ACCESS = re.compile(r"유모차|휠체어|주차|\bstrollers?\b|\bwheelchairs?\b|\bparking\b|婴儿车|轮椅|停车", re.I)
+UNSOURCED = re.compile(r"대표하는\s*맛|버스로|대중교통|\bby (?:public )?(?:bus|transit|transport)\b|坐公交|乘公交|公共交通|교통이\s*편|교통편이\s*좋|버스\s*정류장|\bbus stops?\b|公交站|\bconveniently located\b|交通(?:很|十分|非常)?(?:便利|方便)", re.I)
+SUNSET = re.compile(r"노을|일몰|석양|해넘이|\bsun ?sets?\b|日落|晚霞|夕阳", re.I)
+SUNRISE = re.compile(r"일출(?!봉)|해돋이|\bsun ?rises?\b|日出(?!峰)", re.I)
+NIGHT = re.compile(r"야경|밤\s*풍경|밤\s*경치|밤까지|밤에도?\s|밤늦|\bnight[- ]?(?:time|views?|scenery|scape)\b|\b(?:at|into the|late|until) night\b|夜景|夜间|夜晚", re.I)
+WIND_PROOF = re.compile(r"바람이?\s*(?:많이\s*)?(?:불어|세|강해|거세)도|바람을?\s*(?:막|피할)|\bwind[- ]?(?:resistant|proof|free)\b|\bsheltered\b|\bcalm\b.*\bwinds?\b|\bwinds?\b.*\bcalm\b|\beven (?:in|with|when)\b[^.,]{0,16}\bwind|避风|无风|(?:在|迎着)风中|(?:风大|刮风|有风)(?:也|时也)", re.I)  # 바람을 타는 곳에 붙일 수 없는 말
+THREE_FALLS = re.compile(r"(?:세|3)\s*(?:개의?|곳의?|단|단계)?\s*폭포|\bthree (?:\w+ )?(?:waterfalls|falls|tiers|cascades)\b|三(?:个|座|段|层|级)[^，。]{0,3}瀑布", re.I)
+CLUMSY = re.compile(r"역사감|외부를\s*걱정|지역\s*(?:동부|서부|남부|북부|제주시)|곳이라서\s*좋습니다|(?:강풍|흐림)\s*날|실내\s*외부|안정감|실내가 아니기|외부 활동|관심을 끌고|아니므로")  # 한국어로 어색한 말
+TOO_LONG = 75  # 한국어 한 문장의 글자 수. 이보다 길면 까닭을 이어 붙이다 어긋난 문장이 많다
 EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿️‍]")
 ADMISSION = re.compile(r"요금|입장료|\badmission\b|\b(?:entrance|entry) fee\b|门票|票价", re.I)
-ENTER_FREE = re.compile(r"(?:요금|입장료|입장)(?:은|는|이|가|도)?\s*(?:모두\s*)?(?:무료|공짜)|(?:은|는)\s*(?:무료|공짜)(?:입니다|이고|로\s*(?:들어|입장|볼|관람))|(?:무료|공짜)(?:로)?\s*(?:입장|들어)|\b(?:is|are) free\b(?!\s+(?:qr|audio|wi-?fi|parking))|free (?:to enter|entry|admission|of charge)|\bfor free\b|\bno (?:admission|entry|entrance) (?:fee|charge)\b|免费(?:入场|入园|参观|开放|进)|(?:门票|是|都)\s*免费|不收门票", re.I)
+ENTER_FREE = re.compile(r"(?:요금|입장료|입장)(?:은|는|이|가|도)?\s*(?:모두\s*)?(?:무료|공짜)|(?:은|는)\s*(?:무료|공짜)(?:입니다|이고|로\s*(?:들어|입장|볼|관람))|(?:무료|공짜)(?:로)?\s*(?:입장|들어)|\b(?:is|are) free\b(?!\s+(?:qr|audio|wi-?fi|parking))|free (?:to enter|entry|admission|of charge)|무료로\s*(?:방문|이용|구경|둘러|즐길|보실|다닐|갈)|\bfor free\b|\bno (?:admission|entry|entrance) (?:fee|charge)\b|免费(?:入场|入园|参观|开放|进)|(?:门票|是|都)\s*免费|不收门票", re.I)
 BESIDE = re.compile(r"입구|근처|옆|가까|안에|안의|맞은편|건너|사이|둘레|\bnear\b|next to|close to|beside|at the (?:neck|foot|entrance|edge) of|across from|\bin\b|\bon\b|minutes (?:from|away)|入口|旁|附近|对面|脚下|步行", re.I)
 FREE = re.compile(r"무료|공짜|\bfree\b(?!\s*(?:time|of|from|to (?:ask|tell|change|let)))|\bno (?:admission|entry|entrance) (?:fee|charge)\b|免费|不收", re.I)
 FEE_WORD = re.compile(r"요금|입장료|가격|원(?:입니다|이|을|씩|,|$)|\b(?:admission|fee|costs?|tickets?|price)\b|门票|票价|韩元", re.I)
@@ -62,6 +76,20 @@ def ordered(sentence: str, lang: str) -> bool:
     return bool(ORDERED.search(sentence)) or any(len(old) >= 5 and len(mine & old) >= 0.8 * len(old) for old in map(_bits, ORDERS[lang]))
 
 
+def wrong_light(store: Store, facts: Facts, ids: set[str], sentence: str) -> bool:
+    """낮에 들르는 곳에서 노을이나 야경을, 해가 뜬 뒤에 들르는 곳에서 해돋이를 본다고 했는가."""
+    if NIGHT.search(sentence) and not ABSENT.search(sentence):  # 밤에 불을 밝힌다고 적힌 곳을 해가 진 뒤에 들를 때만 할 수 있는 말이다
+        dark = sun_times(facts.day)[1] if facts.day else 0
+        lit = {i for i in ids or facts.visit.keys() | facts.topic if i in store.places and store.lit_at_night(i)}
+        if not any(facts.asked or max(facts.visit.get(i, {0})) > dark for i in lit):
+            return True
+    times = [t for i in ids for t in facts.visit.get(i, ())]
+    if not times or not facts.day or facts.asked:  # 물음에 답할 때는 그곳을 두고 하는 말이다
+        return False
+    rise, down = sun_times(facts.day)
+    return bool(SUNSET.search(sentence)) and max(times) < down - 60 or bool(SUNRISE.search(sentence)) and min(times) > rise + 30
+
+
 def objection(store: Store, facts: Facts, sentence: str, lang: str) -> str | None:
     """문장이 사실과 어긋나는 까닭. 문제가 없으면 None."""
     if INSIDE.search(sentence) or ordered(sentence, lang):
@@ -74,9 +102,15 @@ def objection(store: Store, facts: Facts, sentence: str, lang: str) -> str | Non
         return "script"
     if lang == "en" and re.search(r"[가-힣一-鿿]", re.sub(r"\([^)]*\)", "", sentence)):
         return "script"
+    if lang == "ko" and (len(sentence) > TOO_LONG or CLUMSY.search(sentence)):
+        return "tone"
+    if UNSOURCED.search(sentence) or any(m.group().lower() not in facts.text.lower() for m in PAYING.finditer(sentence)):
+        return "claim"
+    if EVERY_STOP.search(sentence) and ACCESS.search(sentence) and not every_stop(store, facts, sentence):
+        return "claim"
     if prompts.EXAMPLE_NAMES.search(sentence):
         return "place"
-    if PROMISE.search(sentence):
+    if PROMISE.search(sentence) or MY_DOING.search(sentence):
         return "promise"
     if any(re.search(rx, sentence, re.I) for rx in facts.away):
         return "place"  # 자료에 없는 유명한 곳
@@ -90,6 +124,9 @@ def objection(store: Store, facts: Facts, sentence: str, lang: str) -> str | Non
         return "span"
     named = [m for m in store.find_names(sentence, every=True) if m["kind"] != "hub" and norm(sentence[m["a"] : m["b"]]) not in COMMON]
     here = {m["id"] for m in named} & facts.ids - facts.left
+    eat = [m["id"] for m in named if m["kind"] == "restaurant"]
+    if eat and BLACK_PORK.search(_unnamed(store, sentence)) and not NOT_OUTSIDE.search(sentence) and not any("black-pork" in store.restaurants[i]["tags"] for i in eat):
+        return "claim"  # 흑돼지를 팔지 않는 집이다
     beside = {m["id"] for m in named if any(m["id"] in facts.near.get(i, ()) for i in here) and BESIDE.search(sentence[max(0, m["a"] - 24) : m["b"] + 24])}  # 소개에 나오는 이웃 장소를 자리를 밝히려고 꺼냈다
     if any(m["id"] not in facts.ids | beside for m in named):
         return "place"
@@ -105,6 +142,12 @@ def objection(store: Store, facts: Facts, sentence: str, lang: str) -> str | Non
         if FEE_WORD.search(sentence) and len(amounts) == 2 and fee[0] != fee[1] and child and (adult := ADULT.search(sentence)) and amounts != ([fee[0], fee[1]] if adult.start() < child.start() else [fee[1], fee[0]]):
             return "money"  # 어른과 어린이 요금을 바꿔 말했다
     stops = {m["id"] for m in named}
+    if wrong_light(store, facts, stops, sentence):
+        return "time"
+    if THREE_FALLS.search(sentence) and "cheonjeyeon-waterfall" not in stops | facts.topic:
+        return "claim"  # 세 폭포가 이어지는 곳은 천제연뿐인데 천지연과 자주 헷갈린다
+    if WIND_PROOF.search(sentence) and not CARE.search(sentence) and not LATER.search(sentence) and exposed(store, stops - beside or facts.topic, "wind"):
+        return "weather"
     if times and len(stops) == 1 and stops <= facts.visit.keys() and not OPENING.search(sentence):
         i = next(iter(stops))
         if any(not t & facts.visit[i].union(facts.around, *(facts.hours.get(j, ()) for j in {i} | facts.topic)) for t in times):
@@ -141,6 +184,12 @@ def objection(store: Store, facts: Facts, sentence: str, lang: str) -> str | Non
         if key not in known and not any(m.start() < n["b"] and n["a"] < m.end() for n in named) and not _generic(m.group(0)):
             return "place"
     return claims.wrong(store, facts, sentence, {m["id"] for m in named} - beside, lang)
+
+
+def every_stop(store: Store, facts: Facts, sentence: str) -> bool:
+    """'모든 장소에 유모차로 다닐 수 있다'가 맞는 말인가. 휠체어와 주차는 곳마다 적힌 말이 달라 한데 묶어 말하지 못하게 한다."""
+    spots = [store.places[s["id"]] for s in (facts.plan or {}).get("stops", []) if s["kind"] == "place"]
+    return bool(re.search(r"유모차|stroller|婴儿车", sentence, re.I)) and bool(spots) and all(p["stroller"] == "ok" for p in spots)
 
 
 def exposed(store: Store, ids: set[str], kind: str) -> set[str]:

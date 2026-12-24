@@ -100,6 +100,8 @@ def taste(text: str, m: Mention, c: Around, asked: bool = True) -> tuple[str, bo
         return "other", True
     if re.search(r"아니면\s*(?:안|못)", c.after):
         return "want", True
+    if has(r"\b(?:other than|anything but)\s+(?:the\s+)?$", c.before):
+        return "avoid", True  # 'something other than seafood'
     no = disliked(m, c)
     if no is None and m.kind == "food" and not has(r"^[^.!]{0,40}[?？]", c.far_after) and (
         has(r"(?:점심|저녁)\s*(?:은|엔|에는|:)?\s*$", c.before) and has(r"^\s*(?:집|구이|요리)?\s*,", c.after)
@@ -115,8 +117,12 @@ def taste(text: str, m: Mention, c: Around, asked: bool = True) -> tuple[str, bo
 
 FLY = r"비행기|항공편|뱅기|이륙|공항\s*리무진|\bflights?\b|\bplane\b|\bfly(?:ing)?\b|\btake[- ]?off\b|航班|飞机|起飞|机票|飞(?!盘)"
 FLY_IN = r"내려온|내려오|온대|온다|오는\s*비행기|도착|착륙|내려|\bland(?:s|ing)?\b(?! back)|\barriv\w+|\bget(?:s|ting)? in\b|落地|抵达|到(?:达)?(?=济州|机场)|下飞机|飞机[^，。]{0,3}(?:到|落)|^\s*(?:左右)?\s*飞机(?:才|就)?到"
-WAS_FLIGHT = r"^\s*(?:비행기|항공편|뱅기)\s*(?:였|이었|탔|타고\s*(?:왔|와|온)|로\s*(?:왔|온|와서|도착))|^\s*(?:flight|plane) (?:was|got|had|landed)\b"  # 이미 타고 온 비행기
+WAS_FLIGHT = r"^\s*(?:비행기|항공편|뱅기)\s*(?:였|이었|탔|타고\s*(?:왔|와|온)|로\s*(?:왔|온|와서|도착(?:했|한)))|^\s*(?:flight|plane) (?:was|got|had|landed)\b"  # 이미 타고 온 비행기
 MEETING = r"회의|미팅|행사|결혼식|수업|세미나|학회|컨퍼런스|워크숍|출장|교육|근무|\b(?:conference|meeting|class|work|shift|event|wedding|seminar|workshop|training)\b|会议?(?!说|讲|下|有|不)|课|活动|培训|婚礼"  # 끝난 뒤에 나설 일
+APPOINTMENT = (  # 시각 뒤에 오는 약속과, 시각 앞에 오는 약속. 그 전에 마쳐야 한다
+    r"^\s*(?:에|에는|부터)?\s*(?:[가-힣]{1,6}\s)?(?:회의|미팅|수업|세미나|결혼식|약속)(?:이|가|도)?\s*(?:있|잡|라|이라|여서|예정|시작)|^\s*(?:要|有(?:个|一个)?)\s*(?:开会|会议|会|上课|婚礼|约)",
+    r"\b(?:have|got|there'?s)\b[^.!?\d]{0,24}\b(?:meeting|class|appointment|seminar|wedding|dinner plans|dinner reservation)\b[^.!?\d]{0,16}\b(?:at|from)\s*$",
+)
 IS_OVER = r"^\s*(?:에|쯤|정도|경|까지)*\s*(?:끝나|마치|마쳐|파하)|^\s*(?:左右)?\s*(?:结束|开完|散会|下课|下班)"
 OVER_AT = r"\b(?:gets? over|ends?|finish(?:es)?|is over|are over|wraps? up|(?:is|are) done|lets? out)\s*(?:at|by|around|about)?\s*$|(?:开|上)到\s*$"
 OTHERS = r"동생네?|친구(?!랑|와|하고|들이랑)|누나|언니|오빠|형(?!이랑)|부모님|걔|애들|남편은|아내는|와이프는|일행|\b(?:friend|sister|brother|he|she|they|parents|mate|colleague)s?\b|朋友|他们?|她们?|爸妈|同事"
@@ -158,6 +164,26 @@ def mealtime(m: Mention, before: str, after: str) -> str | None:
     return None
 
 
+MOVED = r"일찍|당겨|당기|앞당|늦게|늦춰|미뤄|미루|옮겨|옮기|바꿔|\b(?:earlier|early|later|late|move[d]?|push(?:ed)?|change|shift)\b|提前|提早|推迟|改|早点|早一点|晚点|晚一点"
+
+
+NOT_MEAL_AFTER = r"^\s*(?:쯤|경|정도)?\s*(?:에|부터|까지)?\s*(?:끝|마무리|마치|출발|나서|나갈|시작|돌아)|^\s*(?:左右)?\s*(?:结束|出发|回|开始|收工)"
+NOT_MEAL_BEFORE = r"\b(?:start\w*|leav\w*|finish\w*|done|end\w*|back|depart\w*|head(?:ing)? out)\s*(?:at|by|around|about)?\s*(?:at|by|around|about)?\s*$"
+MEAL_HOURS = {"lunch": (630, 900), "dinner": (990, 1290)}
+
+
+def moved_meal(text: str, m: Mention) -> str | None:
+    """'점심 좀 일찍 먹을 수 있을까? 11시 반쯤', 'lunch earlier, at 11:30'처럼 끼니를 옮기자면서 뒤에 붙인 시각이면 그 끼니를 준다."""
+    before = text[max(0, m.a - 44) : m.a]
+    if has(BOUND, text[m.b : m.b + 10]) or has(NOT_MEAL_AFTER, text[m.b : m.b + 12]) or has(NOT_MEAL_BEFORE, before):
+        return None  # '점심 바꿔 줘, 5시에 끝내자'의 5시는 끝나는 시각이다
+    for meal, rx in MEAL_WORD.items():
+        if has(rf"(?:{rx})(?:(?!\d|고\s|\band\b|\bthen\b|然后|之后)[^.!。！]){{0,24}}?(?:{MOVED})(?:(?!\d|고\s|\band\b|\bthen\b|然后|之后)[^.!。！]){{0,16}}$", before):
+            first, last = MEAL_HOURS[meal]
+            return meal if first <= rules.settle(m.value, meal, 0, None) <= last else None
+    return None
+
+
 def clock(text: str, m: Mention, c: Around, times: list[Mention]) -> tuple[str, bool]:
     """시각의 쓰임."""
     t, i = m.value, times.index(m)
@@ -169,7 +195,7 @@ def clock(text: str, m: Mention, c: Around, times: list[Mention]) -> tuple[str, 
         before = text[times[i - 1].b : m.a]
     if t.get("role"):
         return t["role"], True
-    m.of = mealtime(m, before, after)
+    m.of = mealtime(m, before, after) or moved_meal(text, m)
     if m.of:
         return "meal", True
     if has(r"반납(?:이|은|시간이|시각이)?\s*(?:오늘|내일|모레)?\s*$|\breturn(?:ing)? the (?:rental|car)\b[^.!?,]{0,16}\b(?:at|by)\s*$", before) or has(r"^\s*(?:에|까지)?\s*[^.!?,]{0,6}반납", after):
@@ -183,7 +209,7 @@ def clock(text: str, m: Mention, c: Around, times: list[Mention]) -> tuple[str, 
     near = before[-26:] + " " + after[:18]
     if has(WAS_FLIGHT, after):
         return "other", True
-    if has(MEETING, before[-40:]) and (has(IS_OVER, after) or has(OVER_AT, before)):
+    if has(MEETING, before[-40:]) and (has(IS_OVER, after) or has(OVER_AT, before)) or has(r"^\s*(?:에|쯤|경)?\s*(?:회의|미팅|수업|세미나|결혼식)(?:이|가)?\s*(?:끝나|마치)", after):
         return "start", True  # '회의가 두 시에 끝나'
     if has(r"\bbefore (?:the |our |a )?[\w\s]{0,20}\b(?:dinner|reception|party|wedding|concert|show|meeting)[,\s]*(?:(?:is |starts )?at)?\s*$", c.far_before):
         return "end", True
@@ -217,6 +243,8 @@ def clock(text: str, m: Mention, c: Around, times: list[Mention]) -> tuple[str, 
         return "start", True
     if has(r"그때\s*부터", c.far_after[:24]):
         return "start", True  # '9시 반쯤 끝나. 그때부터 놀 거야'
+    if (t["ap"] == "pm" or t["ap"] is None and 1 <= t["h"] <= 7) and (has(APPOINTMENT[0], after) or has(APPOINTMENT[1], before)) and not has(OTHERS, c.before) and not has(IS_OVER, after):
+        return "end", True  # '내일 오후 3시에 회의 있어'
     if has(rf"^\s*(?:쯤|경|정도)?\s*(?:넘어서?|지나서?)?\s*(?:부터|에|엔|이후|에는|까지)?\s*(?:{NOT_MINE})", after) or has(rf"(?:{EVENTS})[^.!?。]{{0,28}}$", before[-44:]) or has(SKY_BEFORE, before[-44:]):
         must = has(r"must|need to|have to|gotta|前|回|还车|전까지|가야|必须", c.far_after[:60]) or has(r"还车|回|반납", c.far_before[-24:])
         if has(r"close|关|닫|마감", near) and must:
@@ -250,15 +278,39 @@ def clock(text: str, m: Mention, c: Around, times: list[Mention]) -> tuple[str, 
 
 # 시간 길이 -----------------------------------------------------------------
 
-LONGER = r"더(?!\s*일찍)|늘려|늘리|늘어|연장|추가|늦게\s*(?:들어|끝|와)|늦어도|미뤄|미루|\b(?:more|extra|longer|later|extend(?:ed)?|add(?:ed)?|another|push(?:ed)?)\b|再(?:多|玩|加)?|(?<!最)多(?:玩|待|逛|留)|延长|延后|推迟|往后|晚"
+LONGER = r"더(?!\s*일찍)|늘려|늘리|늘어|연장|추가|늦게\s*(?:들어|끝|와|[.!~]|$)|늦춰|늦추|뒤로|늦어도|미뤄|미루|\bback by\b|多加|多安排|\b(?:more|extra|longer|later|extend(?:ed)?|add(?:ed)?|another|push(?:ed)?)\b|再(?:多|玩|加)?|(?<!最)多(?:玩|待|逛|留)|延长|延后|推迟|往后|晚"
 SHORTER = r"일찍|줄여|줄이|줄어|당겨|당기|빨리|앞당|\b(?:earlier|less|shorter|cut|sooner)\b|提前|提早|缩短|早"
 LATER = r"^\s*(?:쯤|정도)?\s*(?:은|는)?\s*(?:뒤|후|있다가|있어야|이따가?|지나야)[^.!?]{0,10}(?:나가|나갈|나올|출발|시작|움직)|^\s*(?:之?后|以后)?(?:才|再)?(?:能)?(?:出发|出门)"
 LATER_EN = r"\b(?:leave|set off|start|head out|be ready|ready|go) in\s*$"
 TOTAL = r"만\s*(?:돌|놀|다니|있|보)|비는데|비어|남(?:아|았|는|네)|있(?:어|는|거|습)|밖에|동안|안에|코스|정도(?:\s*(?:만|시간))?|보내|\b(?:to kill|free|left|only|got|have|spare|for|within|to spend)\b|还(?:有|能)|剩|最多|只(?:有|能)|玩|时间|一共|总共"
+ONLY_TOTAL = r"만\s*(?:돌|놀|다니|있)|비는데|비어|남(?:아|았|는|네|은)|있(?:어|는|거|습|네)|밖에|\b(?:to kill|free|left|only|got|have|spare)\b|还(?:有|能)|剩|最多|只(?:有|能)|一共|总共"  # 짧은 시간이 정말 쓸 수 있는 시간 전부라고 밝힌 말
+NEW_TOTAL = r"\b(?:shorten|reduce|cut|make|keep|limit)\b (?:it|the (?:trip|day|plan)) (?:down )?(?:to )?(?:about )?$", r"^\s*(?:짜리\s*)?(?:코스|일정)?(?:로|으로)\s*(?:바꿔|바꾸|줄|해|짜)"  # 'Shorten it to 2 hours'처럼 하루의 길이를 새로 정하는 말
 NOT_SPAN = r"넘게\s*걸|\bmore than\s*$|\bdelay\w*|걸려|걸리|걸린|거리|전에|마다|기다|웨이팅|배(?:로|\s*타)|\b(?:away|took|takes?|drive|by (?:car|bus|taxi)|ago|every|walk from|wait\w*|flight|delay\w*)\b|路程|车程|要(?:坐|开)|分钟(?:路|车)|前$|等了"
 
 
-STAYING = r"^\s*(?:만|정도|쯤|씩|동안)?\s*(?:만\s*)?(?:있|보고|볼|봤|머물|머무|둘러|구경|놀|잡아|보내|즐기|쉬)|^\s*(?:is |would be |should be )?(?:enough|plenty|max|only|or so)\b|^\s*$|^\s*(?:就(?:够|行|好)|左右|吧|够了)"
+STAYING = r"^\s*(?:만\s*)?더\s*(?:$|[.!?~,])|^\s*(?:만|정도|쯤|씩|동안)?\s*(?:만\s*)?(?:더\s*)?(?:있|보고|볼|봤|머물|머무|둘러|구경|놀|잡아|보내|즐기|쉬)|^\s*(?:is |would be |should be )?(?:enough|plenty|max|only|or so)\b|^\s*$|^\s*(?:就(?:够|行|好)|左右|吧|够了)"
+
+
+SHIFT_LATER = r"늦|뒤로|미뤄|미루|\b(?:later|back|delay\w*|postpone\w*)\b|推迟|延后|往后|晚"
+SHIFT_EARLIER = r"일찍|당겨|당기|앞당|앞으로|빨리|\b(?:earlier|sooner|forward|up)\b|提前|提早|往前|早"
+
+
+def _shifted(text: str, m: Mention) -> tuple[str, str] | None:
+    """'점심 한 시간 늦춰 줘', 'push lunch back by an hour', '午饭推迟一个小时'처럼 끼니를 앞뒤로 옮기자는 시간이면 (끼니, 쓰임)을 준다."""
+    before, after = re.split(r"[.!?,。！？，]", text[: m.a])[-1][-44:], re.split(r"[.!?,。！？，]", text[m.b :])[0][:18]
+    for meal, rx in MEAL_WORD.items():
+        at = [*re.finditer(rx, before, re.I)][-1:]
+        follows = re.search(rf"^\s*(?:더\s*)?(?P<how>늦게|일찍|later|earlier)?\s*(?:for\s+|to have\s+|吃)?(?:{rx})", after, re.I)
+        if not at and not follows or at and has(r"먹고|끝나고|\band\b|\bthen\b|\bafter\b|吃(?:完|过)|然后|之后", before[at[0].start() :]):
+            continue
+        way = (before[at[0].end() :] + " " + after if at else before[-12:] + " " + after)
+        if has(r"끝|들어|출발|나가|나서|마치|结束|出发|\b(?:finish|end|start|leave)\b", way):
+            continue
+        if at and has(r"\b(?:delay|postpone)\s*(?:the |our )?$|(?:推迟|延后)\s*$", before[: at[0].start()]) or has(SHIFT_LATER, way):
+            return meal, "meal_later"
+        if at and has(r"提前\s*$", before[: at[0].start()]) or has(SHIFT_EARLIER, way):
+            return meal, "meal_earlier"
+    return None
 
 
 def _spot(text: str, m: Mention, places: list[Mention]) -> str | None:
@@ -266,9 +318,9 @@ def _spot(text: str, m: Mention, places: list[Mention]) -> str | None:
     after = text[m.b : m.b + 30]
     for x in places:
         gap = text[x.b : m.a] if x.b <= m.a else None
-        if gap is not None and re.fullmatch(r"\s*(?:에서는?|에는?|엔|은|는|을|를)?\s*(?:딱|한|약|그냥|최대|only|for|just|for (?:about|only|just)|about|在?(?:就|只|想|大概|多|再)*\s*(?:待|玩|看|逛|留|停留)?)?\s*(?:更|多|더)?\s*", gap, re.I) and (has(STAYING, after) or has(r"[a-z一-鿿]", gap)):
+        if gap is not None and re.fullmatch(r"\s*(?:장소|곳|코스|地方|景点)?\s*(?:에서는?|에는?|엔|은|는|을|를)?\s*(?:딱|한|약|그냥|최대|only|for|just|for (?:about|only|just)|about|在?(?:就|只|想|大概|多|再)*\s*(?:待|玩|看|逛|留|停留)?)?\s*(?:更|多|더)?\s*", gap, re.I) and (has(STAYING, after) or has(r"[a-z一-鿿]", gap)):
             return x.value
-        if x.a >= m.b and re.fullmatch(r"\s*(?:만|or so|only|max)?\s*(?:at|in|for)\s*(?:the\s+)?", text[m.b : x.a], re.I):
+        if x.a >= m.b and re.fullmatch(r"\s*(?:만|or so|only|max|more|longer|extra)?\s*(?:at|in|on|for)\s*(?:the\s+)?", text[m.b : x.a], re.I):
             return x.value
     return None
 
@@ -276,6 +328,9 @@ def _spot(text: str, m: Mention, places: list[Mention]) -> str | None:
 def length(text: str, m: Mention, c: Around, plan: bool, places: list[Mention] = []) -> tuple[str, bool]:
     """'한 시간'이 쓸 수 있는 시간인지, 늘리거나 줄이는 시간인지, 한 곳에 머무는 시간인지."""
     after, before = c.after[:26], c.before[-22:]
+    if moved := _shifted(text, m):
+        m.of = moved[0]
+        return moved[1], True
     m.of = _spot(text, m, places)
     added = has(r"\b(?:another|more|extra)\b", m.text)  # 'one more hour'
     if m.of:
@@ -284,7 +339,7 @@ def length(text: str, m: Mention, c: Around, plan: bool, places: list[Mention] =
         return ("longer" if more else "shorter" if less else "stay"), True
     if added:
         return "longer", True
-    if has(LATER, after) or has(LATER_EN, before) or has(r"再过\s*$", before):
+    if has(LATER, after) or has(LATER_EN, before) or has(r"再过\s*$", before) or plan and has(r"(?:출발|시작)(?:을|은|시간을?)?\s*(?:딱\s*)?$|\b(?:start|leave|departure)\s*$|出发\s*(?:时间)?\s*(?:推迟|延后)?\s*$", before) and has(SHIFT_LATER, before[-8:] + " " + after[:14]):
         return "later", True
     if m.value in (240, 540) and not re.search(r"\d|시간|hour|时|钟", m.text, re.I):
         if has(rules.RAIN_KO + "|" + rules.RAIN_EN + "|" + rules.RAIN_ZH + r"|비래|비\s*온|흐리|雨|都?下", before[-10:] + " " + after[:12]):
@@ -301,6 +356,8 @@ def length(text: str, m: Mention, c: Around, plan: bool, places: list[Mention] =
         return "longer", True
     if has(r"^\s*(?:回|也没关系)", after) and plan:
         return "longer", True
+    if plan and m.value <= 120 and not has(ONLY_TOTAL, before[-14:] + " " + after[:12]) and not has(NEW_TOTAL[0], before) and not has(NEW_TOTAL[1], after):
+        return "other", False  # '한 시간만 넣어 줘'를 하루가 한 시간이라는 말로 읽으면 일정이 통째로 사라진다
     if has(TOTAL, before[-14:] + " " + after[:12]):
         return ("total", True) if m.value >= 60 else ("other", False)
     if m.value < 60 or has(r"^\s*(?:살살|천천히|산책|걷|구경|관람)", after):
@@ -521,7 +578,7 @@ def place(text: str, m: Mention, got: dict, going: bool, group: tuple[str, str, 
         return (drop if inside else "skip"), True
     if has(rules.STAY_MORE, near) or has(rules.STAY_MORE_BEFORE, before) or has(rules.STAY_LESS, near) or has(rules.STAY_LESS_BEFORE, before):
         return ("keep" if inside else "visit"), True
-    if any(s.of == m.value and s.role == "stay" for s in got["span"]):
+    if any(s.of == m.value and s.role in ("stay", "longer", "shorter") for s in got["span"]):
         return ("keep" if inside else "visit"), True  # '우도에서 두 시간 놀래'
     if has(r"^\s*(?:에서|에)?\s*(?:\S{1,3}째\s*)?(?:묵|자고\s*있|머물|한\s*달\s*살|살(?:고|아|다|이))", near) or has(FROM_BEFORE, before) and not has(rules.ADD_AFTER, near) or has(r"^\s*(?:앞|옆)\s*" + INN, near) or has(r"^\s*에서\s*(?:(?:오전|오후|아침|낮)?\s*\S{1,3}\s*시\s*(?:반|\d+\s*분)?\s*(?:쯤|경|에)*\s*)?(?:출발|나가|나갈|나서|나섭|나설)|^\s*(?:에\s*)?(?:지금\s*)?(?:있어|있는데|있습니다|인데|이야|이에요|예요|이고|임\b|도착했)", near):
         return "from", True

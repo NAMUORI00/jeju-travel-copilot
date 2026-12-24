@@ -103,7 +103,7 @@ def revise(store: Store, old: Conditions, plan: dict | None, past: list[dict], p
         eating_only=bool(p.fields) and p.fields.keys() <= EATING and not p.edits and not p.extend,
         clock_only=p.fields.keys() == {"now"} and not here and not p.edits and not p.extend,
     )
-    rev.same = bool(going) and not p.other and not here and _gist(store, cond, stops) == _gist(store, old, stops)
+    rev.same = bool(going) and not p.other and not p.fields.get("thrifty") and not here and _gist(store, cond, stops) == _gist(store, old, stops)
     return rev
 
 
@@ -123,9 +123,21 @@ def _food_for_place(store: Store, p: Parsed, plan: dict | None) -> None:
 
 def _base(old: Conditions, p: Parsed) -> Conditions:
     """새 여행을 시작할 때의 조건. 함께 가는 사람과 예산과 못 먹는 음식은 이어 간다."""
+    if p.fresh and p.fields:  # '동부로 바꿔서 처음부터 다시 짜 줘'는 그것만 바꾸고 다른 조건은 지키라는 말이다
+        update = {"lang": p.lang, "must": [], "exclude": [], "order": [], "seat": {}, "stay": {}}
+        if {"adults", "children"} & p.fields.keys():
+            update["easy_walk"] = False
+            if not p.fields.get("children"):  # '처음부터 다시 짜 줘, 내일 혼자'의 새 일행에는 아이가 없다
+                update |= {"children": 0, "interests": [t for t in old.interests if t != "kids"]}
+        base = old.model_copy(update=update)
+        base.said = [k for k in old.said if k not in update]
+        return base
     keep = [*KEEP_IN_NEW_TRIP] + ["easy_walk"] * (not {"adults", "children"} & p.fields.keys())
     base = fresh(old.today, old.now, p.lang, old.weather).model_copy(update={k: getattr(old, k) for k in keep})
     base.said = [k for k in old.said if k in (*keep, "weather", "now")]
+    if p.fresh and "day" in old.said and old.day != base.day:  # 날짜까지 물리자는 말은 아니다
+        base = base.model_copy(update={"day": old.day, "start": 540, "end": default_end(540)})
+        base.said = [*base.said, "day"]
     return base
 
 
@@ -187,6 +199,8 @@ def _settle_times(data: dict, said: set[str], f: dict, p: Parsed, base: Conditio
         data["day"], data["start"] = today + timedelta(1), 540  # 마치는 시각이 이미 지났으면 내일로 본다
         p.notes.append("tomorrow")
     begin = max(data["start"], data["now"] if data["day"] == today else 0)
+    if not going and "start" in f and "end" not in f and data["end"] <= begin:
+        said.discard("end")  # 일정을 짜지 못한 앞의 말에 있던 끝 시각이다
     if p.extend:
         data["end"] = min(1430, max(begin, data["end"] + p.extend))
         said.add("end")
@@ -253,6 +267,9 @@ def _edits(store: Store, data: dict, p: Parsed, f: dict, stops: dict, walked: di
         _drop(data, pid)
         if op == "remove" and stop and stop["kind"] == "meal" and not e.get("town"):  # 동네를 빼 달라는 말이면 끼니는 다른 데서 먹는다
             data[stop["meal"]] = "no"
+        for i in store.of_kind(e["unlike"]) if e.get("unlike") else []:
+            if i not in stops:
+                _drop(data, i)
         if op == "swap":
             free = [a["id"] for a in (stop or {"alts": []})["alts"] if a["id"] not in data["exclude"]]
             liked = {*data["food_at"].get(stop["meal"], data["food"])} if stop and stop["kind"] == "meal" else set()

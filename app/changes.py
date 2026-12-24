@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from .clock import hhmm
+import re
+
+from . import rules
+from .clock import hhmm, sun_times
 from .models import Conditions
 from .narrate import cost_line, finish_line, start_line
 from .revise import MOST, Revision
 from .sky import mood
 from .store import REGIONS, Store
-from .trip import touched, wished
+from .trip import compare, touched, wished
 from .understand import Parsed
-from .wording import FOOD, INTEREST, MEAL, at, josa, listing, pick, span, won
+from .wording import FOOD, INTEREST, MEAL, at, day_text, josa, listing, pick, span, won
 
 AS_ASKED = ("말씀하신 대로", "As you asked,", "按您的要求，")
 WEATHER_TURNED = {
@@ -69,7 +72,12 @@ def tell(store: Store, a: Conditions, b: Conditions, plan: dict, p: Parsed, rev:
         if not why and asked:  # 장소만 말했으면, 따라 바뀐 것은 그 때문이다
             others = [i for i in plan["diff"]["removed"] if asked.get(i) != "remove"]
             why = pick(TO_FIT if others or {*asked.values()} - {"remove", "keep"} else IN_ITS_PLACE, lang)
-        out += change_lines(store, plan, lang, why, loose, asked, told) + no_twin_lines(plan, asked, lang)
+        elif why and dearer(a, b, plan, rev.change.old):
+            why = ""
+        if a.pace != b.pace == "packed" and re.search(rules.MORE_STOPS, p.text, re.I) and len(plan["diff"]["added"]) <= len(plan["diff"]["removed"]):
+            why = ""
+            out.append(pick(("더 넣을 만한 곳이 없어 장소 수는 그대로입니다.", "I found no more places that fit, so the number of stops stays the same.", "没有更多合适的地方可以加，地点数量不变。"), lang))
+        out += change_lines(store, plan, lang, why, loose, asked, told, supports(a, b, bool(asked))) + no_twin_lines(plan, asked, lang)
         if {"finish", "end"} & p.fields.keys() or p.extend:
             out.append(finish_line(store, plan, lang))
     elif not (said or out or keep):
@@ -102,7 +110,10 @@ def meal_lines(store: Store, cond: Conditions, plan: dict, p: Parsed, old: dict 
             q = store.name(o["id"], lang)
             out.append(_front(head, pick((f"{josa(word, '은', '는')} {q} 대신 {n}에서 {t}에 먹습니다.", f"{word} is now at {n} at {t}, instead of {q}.", f"{word}改为{t}在{n}，不再去{q}。"), lang), lang))
         else:
-            out.append(_front(head, pick((f"{josa(word, '은', '는')} {t}에 {n}에서 먹습니다.", f"{word} is at {n} at {t}.", f"{word}安排在{t}，地点是{n}。"), lang), lang))
+            goal = p.fields.get("meal_at", {}).get(meal)
+            off = bool(o) and goal is not None and abs(s["start"] - goal) > abs(o["start"] - goal)  # 부탁한 쪽으로 옮기지 못했다
+            line = pick((f"{josa(word, '은', '는')} {t}에 {n}에서 먹습니다.", f"{word} is at {n} at {t}.", f"{word}安排在{t}，地点是{n}。"), lang)
+            out.append(line[0].upper() + line[1:] if off else _front(head, line, lang))
     return out, told
 
 
@@ -144,6 +155,26 @@ def reason(store: Store, a: Conditions, b: Conditions, lang: str) -> tuple[str, 
     return pick(row, lang), loose
 
 
+def supports(a: Conditions, b: Conditions, asked: bool) -> set[str]:
+    """까닭을 앞에 붙여도 말이 되는 변화. '시간이 늘어나서 한 곳을 뺐습니다'처럼 까닭과 어긋나는 문장을 막는다."""
+    more, less = {"new", "swap", "longer"}, {"gone", "swap", "shorter"}
+    if a.weather != b.weather or a.now != b.now:
+        return {"new", "gone", "swap", "both", "time"} | ({"shorter"} if a.now != b.now else set())
+    if a.end != b.end:
+        return more if b.end > a.end else less
+    if a.start == b.start and a.start_place == b.start_place and a.pace != b.pace:
+        return more if b.pace == "packed" else {"gone", "swap", "longer"}
+    if (a.budget, a.thrifty) != (b.budget, b.thrifty) and (a.food, a.food_at, a.lunch, a.dinner) == (b.food, b.food_at, b.lunch, b.dinner):
+        return more if a.thrifty and not b.thrifty or a.budget is not None and (b.budget is None or b.budget > a.budget) else less
+    return {"new", "gone", "swap", "both", "time"} | ({"shorter"} if asked else set())
+
+
+def dearer(a: Conditions, b: Conditions, plan: dict, old: dict | None) -> bool:
+    """예산을 줄여 달라고 했는데 비용이 줄지 않았는가. 그러면 바뀐 것은 예산 때문이 아니다."""
+    tighter = b.thrifty and not a.thrifty or b.budget is not None and (a.budget is None or b.budget < a.budget)
+    return bool(tighter and old) and plan["totals"]["cost"] >= old["totals"]["cost"]
+
+
 def _changed(kind: str, n: str, lang: str, t: str = "") -> str:
     """바뀐 점 하나를 말하는 문장. n은 장소 이름, t는 시간 길이다."""
     return pick({
@@ -158,8 +189,8 @@ def _changed(kind: str, n: str, lang: str, t: str = "") -> str:
     }[kind], lang)
 
 
-def change_lines(store: Store, plan: dict, lang: str, why: str = "", loose: bool = False, asked: dict[str, str] | None = None, told: set[str] = frozenset()) -> list[str]:
-    """무엇이 바뀌었는지. why는 '비가 와서' 같은 까닭, asked는 이름을 대고 부탁한 곳과 그 일, told는 앞에서 이미 말한 곳이다.
+def change_lines(store: Store, plan: dict, lang: str, why: str = "", loose: bool = False, asked: dict[str, str] | None = None, told: set[str] = frozenset(), fits: set[str] = frozenset({"new", "gone", "swap", "longer", "shorter", "both", "time"})) -> list[str]:
+    """무엇이 바뀌었는지. why는 '비가 와서' 같은 까닭, asked는 이름을 대고 부탁한 곳과 그 일, told는 앞에서 이미 말한 곳, fits는 까닭을 붙여도 되는 변화다.
 
     부탁한 것과 그 때문에 따라 바뀐 것을 한 문장에 섞으면 '말씀하신 대로'가 엉뚱한 곳에 붙으므로 문장을 나눈다.
     """
@@ -174,7 +205,7 @@ def change_lines(store: Store, plan: dict, lang: str, why: str = "", loose: bool
         for own in (True, False):
             some = [i for i in ids if (i in mine) == own]
             if some:
-                rows.append((set(some), "time" if kind.startswith("time") else "set", _changed("asked" if own and kind == "new" else kind, _names(store, some, lang), lang, t)))
+                rows.append((set(some), kind.removesuffix("_only"), _changed("asked" if own and kind == "new" else kind, _names(store, some, lang), lang, t)))
 
     for own in (True, False):
         pairs = [(store.name(was, lang), store.name(i, lang)) for i, was in twin.items() if bool(mine & {i, was}) == own]
@@ -184,7 +215,7 @@ def change_lines(store: Store, plan: dict, lang: str, why: str = "", loose: bool
                 "I replaced " + listing((f"{a} with {b}" for a, b in pairs), "en") + ".",
                 "，".join(f"把{a}换成了{b}" for a, b in pairs) + "。",
             ), lang)
-            rows.append((mine if own else set(), "set", text))
+            rows.append((mine if own else set(), "swap", text))
     put("gone", [i for i in d["removed"] if i not in twin.values()])
     put("new", [i for i in d["added"] if i not in twin])
     both, moved = [], []
@@ -203,19 +234,71 @@ def change_lines(store: Store, plan: dict, lang: str, why: str = "", loose: bool
         text = ("들르는 곳은 그대로이고 시각과 머무는 시간만 바뀌었습니다.", "The stops stay the same; only the times and the length of stay changed.", "去的地方不变，只调整了时间和停留时长。") if both else ("들르는 곳은 그대로이고 시각만 바뀌었습니다.", "The stops stay the same; only the times changed.", "去的地方不变，只调整了时间。")
         return [_front(why if loose else "", pick(text, lang), lang)]
     put("both", both)
-    put("time_only" if d["same"] else "time", moved)
+    if rows and len(moved) > 2 and not d["same"] and not mine & {*moved}:  # 이름을 모두 늘어놓지 않는다
+        rows.append(({*moved}, "others", pick(("나머지는 시각만 바뀌었습니다.", "For the other stops, only the times changed.", "其余地点只调整了时间。"), lang)))
+    else:
+        put("time_only" if d["same"] else "time", moved)
     rest = [pick(("나머지 일정은 그대로입니다.", "The rest of the itinerary stays the same.", "其余行程不变。"), lang)] if d["same"] and not moved else []
     if not rows:
         return rest if told else []
 
     rows.sort(key=lambda r: not mine & r[0])
-    free = [k for k, (ids, kind, _) in enumerate(rows) if not mine & ids and (kind == "set" or loose)] or ([0] if not mine & rows[0][0] else [])
+    free = [k for k, (ids, kind, _) in enumerate(rows) if not mine & ids and kind in fits and (kind not in ("both", "time") or loose)]
     out = [text for _, _, text in rows]
     if free:
         out[free[0]] = _front(why, out[free[0]], lang)
     if mine & rows[0][0]:
         out[0] = _front(pick(AS_ASKED, lang), out[0], lang)
     return out + rest
+
+
+def same_day(a: dict, b: dict, *conds: Conditions) -> bool:
+    """두 일정이 같은 날 같은 곳을 같은 시각에 들르고, 그때의 조건을 함께 받았으면 조건까지 같은가."""
+    row = lambda x: (x.get("day"), [(s["id"], s["start"], s["end"]) for s in x["stops"]], x["totals"]["cost"])  # noqa: E731
+    return row(a) == row(b) and len({c.model_copy(update={"lang": "ko", "said": conds[0].said, "must": []}).model_dump_json() for c in conds}) < 2
+
+
+def undone_lines(store: Store, was: dict | None, plan: dict, idle: bool, lang: str, was_cond: Conditions, cond: Conditions) -> list[str]:
+    """되돌린 뒤에 하는 말. 바로 앞 부탁으로 바뀐 것이 없었으면 그렇다고 밝히고, 무엇이 되돌아왔는지 댄다."""
+    crowd = [cost_line(cond, plan, lang)] if (was_cond.adults, was_cond.children) != (cond.adults, cond.children) else []
+    if was and same_day({**was, "totals": plan["totals"]}, plan):  # 들르는 곳은 그대로였고 인원이나 예산만 달랐다
+        if crowd:
+            return [pick(("인원을 직전으로 되돌렸습니다. 들르는 곳은 그대로입니다.", "I restored the previous number of people. The stops stay the same.", "人数已恢复到上一次的设置，去的地方不变。"), lang), *crowd]
+        if (was_cond.budget, was_cond.thrifty) == (cond.budget, cond.thrifty):
+            return [pick(("방금 말씀하신 조건을 되돌렸습니다. 일정은 그대로입니다.", "I took back your last condition. The itinerary stays the same.", "已撤回刚才的条件，行程不变。"), lang)]
+        return [pick(("예산 조건을 직전으로 되돌렸습니다. 일정은 그대로입니다.", "I restored the previous budget setting. The itinerary stays the same.", "预算条件已恢复到上一次的设置，行程不变。"), lang)]
+    first = pick((
+        "방금은 바꾼 것이 없어 그 앞의 변경을 되돌렸습니다.", "Your last request changed nothing, so I undid the change before it.", "刚才没有改动，因此撤销了再上一次的更改。",
+    ) if idle else ("직전 일정으로 되돌렸습니다.", "I restored the previous itinerary.", "已恢复到上一个行程。"), lang)
+    if not was:  # 일정이 나오지 않던 조건에서 되돌아왔다
+        return [first]
+    diff = compare(was, plan)
+    far = was.get("day") != plan.get("day") or not (diff["same"] or diff["moved"])
+    return [first] + ([] if far else change_lines(store, {**plan, "diff": diff}, lang)) + crowd
+
+
+def no_shift_line(meal: str, t: int, lang: str) -> str:
+    """끼니를 옮기자는 시각에 갈 수 있는 음식점이 없을 때."""
+    word = pick(MEAL[meal], lang)
+    return pick((
+        f"{josa(word, '을', '를')} {at(t)} 무렵으로 옮기면 들를 수 있는 음식점이 없어 지금 일정을 그대로 두었습니다.",
+        f"No restaurant fits {word} at around {at(t)}, so I left the itinerary as it is.",
+        f"把{word}改到{at(t)}左右没有合适的餐厅，因此行程保持不变。",
+    ), lang)
+
+
+def no_cheaper_lines(plan: dict, lang: str) -> list[str]:
+    t = won(plan["totals"]["cost"], lang)
+    if not plan["totals"]["cost"]:
+        return [pick(("지금 일정은 비용이 들지 않습니다.", "The current itinerary costs nothing.", "当前行程不需要花费。"), lang)]
+    return [pick((f"더 저렴한 일정을 찾지 못했습니다. 지금 비용은 {t}입니다.", f"I could not find a cheaper itinerary. The cost is now {t}.", f"没有找到更便宜的行程，目前费用为{t}。"), lang)]
+
+
+def saved_lines(old: dict, plan: dict, lang: str) -> list[str]:
+    a, b = won(old["totals"]["cost"], lang), plan["totals"]["cost"]
+    if not b:
+        return [pick((f"{a}이던 비용이 이제 들지 않습니다.", f"The cost goes from {a} to nothing.", f"费用从{a}降为免费。"), lang)]
+    return [pick((f"비용은 {a}에서 {won(b, lang)}으로 줄었습니다.", f"The cost goes down from {a} to {won(b, lang)}.", f"费用从{a}降到{won(b, lang)}。"), lang)]
 
 
 def unchanged_lines(a: Conditions, b: Conditions, p: Parsed, lang: str) -> list[str]:
@@ -375,7 +458,7 @@ def limit_lines(store: Store, cond: Conditions, plan: dict, lang: str, before: d
         n, want, got = store.name(x["id"], lang), span(x["want"], lang), span(x["got"], lang)
         out.append(pick((f"{n}에서 {want} 머물기에는 시간이 모자라 {josa(got, '으로', '로')} 잡았습니다.", f"There is not enough time to stay {want} at {n}, so I planned {got}.", f"在{n}停留{want}时间不够，安排了{got}。"), lang))
     asked = said | {*fields.get("meal_at", {}), *fields.get("food_at", {})} | ({"lunch", "dinner"} if "food" in said else set())
-    out += [_no_meal(cond, plan, x, lang) for x in plan["no_meal"] if x["meal"] in asked or x not in old.get("no_meal", [])]
+    out += [_no_meal(store, cond, plan, x, lang) for x in plan["no_meal"] if x["meal"] in asked or x not in old.get("no_meal", [])]
     tags = {t for s in plan["stops"] if s["kind"] == "place" for t in store.places[s["id"]]["interests"]}
     lost = [pick(INTEREST[t], lang) for t in fields.get("interests", []) if t not in ("kids", "food") and t in cond.interests and t not in tags]
     if lost:
@@ -384,9 +467,11 @@ def limit_lines(store: Store, cond: Conditions, plan: dict, lang: str, before: d
     return out + _other_food(store, cond, plan, lang, before, bool(said & {"food", "food_at"}))
 
 
-def _no_meal(cond: Conditions, plan: dict, x: dict, lang: str) -> str:
+def _no_meal(store: Store, cond: Conditions, plan: dict, x: dict, lang: str) -> str:
     """넣지 못한 끼니와 그 까닭."""
     meal, food = pick(MEAL[x["meal"]], lang), listing((pick(FOOD[f], lang) for f in wished(cond, x["meal"])), lang)
+    if x["code"] == "food" and (few := too_few(store, cond, wished(cond, x["meal"]), plan)):
+        return too_few_line(cond, food, few, lang)
     if x["code"] == "budget":
         row = ("남은 예산으로는", "the remaining budget does not cover it", "剩余预算不够")
     elif x["code"] == "food" and food:
@@ -405,9 +490,28 @@ def _no_meal(cond: Conditions, plan: dict, x: dict, lang: str) -> str:
     return pick((f"{why} {meal} 식사는 넣지 못했습니다.", f"There is no {meal} in the plan because {why}.", f"{why}，因此没有安排{meal}。"), lang)
 
 
-def no_food_line(wish: list[str], lang: str) -> str:
+def no_food_line(store: Store, cond: Conditions, wish: list[str], lang: str, plan: dict | None = None) -> str:
     food = listing((pick(FOOD[f], lang) for f in wish), lang)
+    if few := too_few(store, cond, wish, plan):
+        return too_few_line(cond, food, few, lang)
     return pick((f"이 날짜와 지역에 맞는 {food} 음식점은 찾지 못했습니다.", f"I found no restaurant serving {food} for this day and area.", f"在这个日期和区域没有找到供应{food}的餐厅。"), lang)
+
+
+def too_few(store: Store, cond: Conditions, wish: list[str], plan: dict | None = None) -> int:
+    """그 음식을 내는 곳이 모두 일행보다 많은 사람 몫부터 주문을 받으면 몇 인분부터인지. 아니면 0이다."""
+    n = cond.adults + cond.children
+    near = cond.regions or {store.region_of(s["id"]) for s in (plan or {}).get("stops", [])}  # 지역을 말하지 않았으면 일정이 있는 지역이다
+    least = [r.get("min_people", 1) for i, r in store.restaurants.items() if {*wish} & {*r["tags"]} and (not near or store.region_of(i) in near)]
+    return min(least) if least and min(least) > n else 0
+
+
+def too_few_line(cond: Conditions, food: str, k: int, lang: str) -> str:
+    n = cond.adults + cond.children
+    return pick((
+        f"이 지역의 {food} 음식점은 {k}인분부터 주문을 받아 {n}명 일정에는 넣지 못했습니다.",
+        f"Restaurants serving {food} in this area take orders for {k} or more people, so I could not include one for {n}.",
+        f"这一带供应{food}的餐厅{k}人份起点，因此{n}位的行程无法安排。",
+    ), lang)
 
 
 def _other_food(store: Store, cond: Conditions, plan: dict, lang: str, before: dict | None, again: bool) -> list[str]:
@@ -419,6 +523,17 @@ def _other_food(store: Store, cond: Conditions, plan: dict, lang: str, before: d
             continue
         food, meal = listing((pick(FOOD[f], lang) for f in wish), lang), pick(MEAL[s["meal"]], lang)
         n, stays = store.name(s["id"], lang), s["id"] in old
+        few = too_few(store, cond, wish, plan)
+        if few and (stays or not before):
+            out.append(pick((
+                f"이 지역의 {food} 음식점은 {few}인분부터 주문을 받아 {josa(meal, '은', '는')} " + (f"{n}에서 먹는 그대로 두었습니다." if stays else f"{n}에서 먹습니다."),
+                f"Restaurants serving {food} in this area take orders for {few} or more people, so {meal} {'stays' if stays else 'is'} at {n}.",
+                f"这一带供应{food}的餐厅{few}人份起点，{meal}{'仍在' if stays else '安排在'}{n}。",
+            ), lang))
+            continue
+        if few:
+            out.append(too_few_line(cond, food, few, lang))
+            continue
         if before and not stays:  # 음식점이 바뀌었다는 말은 change_lines가 한다
             out.append(pick((f"이 일정에 맞는 {food} 음식점은 찾지 못했습니다.", f"No restaurant serving {food} fits this plan.", f"没有供应{food}的餐厅适合这个行程。"), lang))
             continue
@@ -437,10 +552,44 @@ def note_lines(store: Store, cond: Conditions, p: Parsed, before: dict | None, p
         say("예산은 원화로만 셈할 수 있어 반영하지 않았습니다. 원화 금액으로 알려 주세요.", "I can only work with a budget in Korean won, so it was not applied. Please give the amount in won.", "预算只能按韩元计算，因此暂未采用，请告诉我韩元金额。")
     if "flight" in p.notes:
         say(f"비행기 시각 1시간 30분 전인 {hhmm(cond.end)}까지 제주공항에 닿도록 잡았습니다.", f"The trip ends at Jeju Airport by {hhmm(cond.end)}, 1 hour 30 minutes before the flight.", f"行程安排在航班前1小时30分钟，即{hhmm(cond.end)}前到达济州机场。")
+    if "noon" in p.notes:
+        say(f"오후에 일이 있다고 하셔서 {hhmm(cond.end)}까지 마치도록 잡았습니다. 몇 시까지 둘러보실 수 있는지 알려 주시면 그에 맞춰 늘리겠습니다.", f"You have something else in the afternoon, so the plan ends by {hhmm(cond.end)}. If you tell me how late you can stay out, I will extend it.", f"您下午另有安排，因此行程在{hhmm(cond.end)}前结束。告诉我可以玩到几点，我会相应延长。")
+    if "arrival" in p.notes:
+        say(f"오후에 도착하신다고 하셔서 {hhmm(cond.start)}부터 둘러보는 것으로 잡았습니다. 도착 시각을 알려 주시면 그에 맞춰 고치겠습니다.", f"You arrive in the afternoon, so the plan starts at {hhmm(cond.start)}. Tell me your arrival time and I will adjust it.", f"您下午到达，因此行程从{hhmm(cond.start)}开始。告诉我到达时间，我会相应调整。")
     if "landing" in p.notes:
         say(f"내려서 짐을 찾고 차를 빌리는 데 1시간을 두어 {hhmm(cond.start)}에 나서는 것으로 잡았습니다.", f"I allowed 1 hour after landing for bags and the rental car, so the trip starts at {hhmm(cond.start)}.", f"落地后预留1小时取行李和取车，{hhmm(cond.start)}出发。")
     if "tomorrow" in p.notes:
         say(f"말씀하신 시각이 이미 지나 내일({cond.day.month}월 {cond.day.day}일) 일정으로 잡았습니다.", f"That time has already passed today, so I planned for tomorrow ({cond.day:%B} {cond.day.day}).", f"您说的时间今天已过，因此安排在明天（{cond.day.month}月{cond.day.day}日）。")
+    if "days" in p.notes and plan:
+        d = day_text(cond.day.isoformat(), lang)
+        say(f"한 번에 하루 일정만 짤 수 있어 {d} 하루로 짰습니다. 다른 날은 날짜를 바꿔 다시 말씀해 주세요.", f"I plan one day at a time, so this covers {d}. For the other days, ask again with a different date.", f"一次只能安排一天的行程，这次安排的是{d}。其他日子请换个日期再告诉我。")
+    if {"sunrise", "sunset"} & {*p.notes} and plan:
+        rise, down = sun_times(cond.day)
+        if "sunrise" in p.notes and cond.start > rise - 30:
+            say(f"이날 해는 {at(rise)}쯤 뜹니다. 해돋이를 보시려면 그보다 이른 출발 시각을 말씀해 주세요.", f"The sun rises at about {at(rise)} that day. To see it, tell me an earlier starting time.", f"当天日出约在{at(rise)}。想看日出的话，请告诉我更早的出发时间。")
+        elif "sunrise" in p.notes:
+            say(f"이날 해는 {at(rise)}쯤 뜹니다.", f"The sun rises at about {at(rise)} that day.", f"当天日出约在{at(rise)}。")
+        if "sunset" in p.notes and cond.end < down:
+            say(f"이날 해는 {at(down)}쯤 집니다. 해넘이를 보시려면 그 뒤까지 둘러보겠다고 말씀해 주세요.", f"The sun sets at about {at(down)} that day. To see it, tell me a later finishing time.", f"当天日落约在{at(down)}。想看日落的话，请告诉我更晚的结束时间。")
+        elif "sunset" in p.notes:
+            out.append(_dusk_line(store, plan, down, lang))
+    if "night" in p.notes and plan:
+        out.append(night_line(store, cond, plan, lang))
+    if meal := next((x[8:] for x in p.notes if x.startswith("no_meal:")), None):
+        word = pick(MEAL[meal], lang)
+        say(f"지금 일정에는 {word} 식사가 없습니다. 넣으시려면 '{word} 넣어 줘'라고 말씀해 주세요.", f"This itinerary has no {word}. Say \"add {word}\" if you would like one.", f"当前行程没有安排{word}。需要的话，请说“加上{word}”。")
+    if far := next((x[4:] for x in p.notes if x.startswith("far:")), None):
+        n = store.name(far, lang)
+        say(f"{n}까지 가는 길이 가장 길어 이곳을 바꿀 곳으로 골랐습니다.", f"{n} has the longest drive in this plan, so I chose it as the stop to change.", f"行程中去{n}的车程最长，因此选择更换这一站。")
+    if "no_cheap_meal" in p.notes:
+        say("지금 고른 음식점보다 저렴하면서 이 일정에 맞는 곳을 찾지 못해 그대로 두었습니다.", "I found no cheaper restaurant that fits this plan, so the restaurants stay the same.", "没有找到更便宜又适合这个行程的餐厅，因此餐厅保持不变。")
+    months = next((int(x[7:]) for x in p.notes if x.startswith("months:")), None)
+    age = 0 if months is not None else next((int(x[4:]) for x in p.notes if x.startswith("age:")), None)
+    free = [s["id"] for s in plan["stops"] if s["kind"] == "place" and s["cost"] and store.places[s["id"]]["fee"]["child"] and (store.places[s["id"]]["fee"].get("free_under") or 0) > age] if plan and age is not None and cond.children else []
+    if free:
+        n = _names(store, free, lang)
+        old = pick((f"{months}개월", f"{months} months", f"{months}个月大") if months is not None else (f"{age}살", f"age {age}", f"{age}岁"), lang)
+        say(f"{josa(n, '은', '는')} {old}이면 무료로 들어갈 수 있습니다. 비용은 어린이 요금으로 셈했습니다.", f"At {old}, children enter {n} for free. The cost shown uses the child rate.", f"{old}的孩子可以免费进入{n}。费用按儿童票计算。")
     if "sky" in p.notes:
         say("날짜가 바뀌어 날씨는 그날 예보를 따랐습니다.", "The day changed, so I used the forecast for that day.", "日期变了，天气改按当天的预报。")
     if "crowd" in p.notes:
@@ -457,7 +606,10 @@ def note_lines(store: Store, cond: Conditions, p: Parsed, before: dict | None, p
         else:
             say("지금 조건에 맞는 그런 곳은 더 찾지 못했습니다. 일정은 그대로 두었습니다.", "I could not find another place like that for these conditions, so the itinerary stays as it is.", "没有找到更多符合当前条件的这类地方，行程保持不变。")
 
-    if "early" in p.notes and plan:
+    if "early" in p.notes and plan and (plan["finish"]["t"] - 1) // 60 * 60 - 60 < max(cond.start, cond.now if cond.day == cond.today else 0) + 60:
+        t = hhmm(plan["finish"]["t"])  # 한 시간 일찍 마칠 틈도 없는 짧은 일정
+        say(f"지금 일정은 {t}에 끝납니다. 몇 시까지 둘러보실지 말씀해 주시면 그에 맞춰 줄이겠습니다.", f"The itinerary now ends at {t}. Tell me what time you want to finish, and I will shorten it.", f"当前行程{t}结束。请告诉我想玩到几点，我会相应缩短行程。")
+    elif "early" in p.notes and plan:
         t, by = hhmm(plan["finish"]["t"]), hhmm((plan["finish"]["t"] - 1) // 60 * 60 - 60)
         say(f"지금 일정은 {t}에 끝납니다. 몇 시까지 둘러보실지 '{by}까지'처럼 말씀해 주시면 그에 맞춰 줄이겠습니다.", f"The itinerary now ends at {t}. Tell me what time you want to finish, such as \"until {by}\", and I will shorten it.", f"当前行程{t}结束。请告诉我想玩到几点，例如“到{by}”，我会相应缩短行程。")
     had, has = ({s["id"] for s in x["stops"]} if x else set() for x in (before, plan))
@@ -487,6 +639,32 @@ def note_lines(store: Store, cond: Conditions, p: Parsed, before: dict | None, p
         n = _names(store, lost, lang)
         say(f"{josa(n, '은', '는')} 지금 일정에 없습니다.", f"{n} {'are' if len(lost) > 1 else 'is'} not in the itinerary.", f"{n}不在当前行程中。")
     return out + absent_lines(store, p, lang)
+
+
+def _dusk_line(store: Store, plan: dict, down: int, lang: str) -> str:
+    """해가 지는 시각과, 그때 어디에 있는지."""
+    then = next((s for s in plan["stops"] if s["start"] <= down <= s["end"] + 10), None)
+    first = pick((f"이날 해는 {at(down)}쯤 집니다.", f"The sun sets at about {at(down)} that day.", f"当天日落约在{at(down)}。"), lang)
+    if then and then["id"] in store.places and store.places[then["id"]]["setting"] == "outdoor":
+        n = store.name(then["id"], lang)
+        return first + pick((f" 그 무렵 {n}에 계십니다.", f" You are at {n} around then.", f"那时您正在{n}。"), lang)
+    return first + pick((" 이 일정에는 그 시각에 야외로 가는 곳이 없습니다.", " This plan has no outdoor stop at that time.", "这个行程在那个时间没有户外景点。"), lang)
+
+
+def night_line(store: Store, cond: Conditions, plan: dict | None, lang: str) -> str:
+    """야경을 말했을 때. 밤에 불을 밝히거나 야시장이 선다고 자료에 적힌 곳만 권한다."""
+    down = sun_times(cond.day)[1] + 30
+    dark = [s["id"] for s in (plan or {}).get("stops", []) if s["id"] in store.places and store.lit_at_night(s["id"]) and s["end"] > down]
+    if dark:
+        return pick((f"해가 진 뒤에는 {_names(store, dark, lang)}에 들릅니다.", f"After dark, you visit {_names(store, dark, lang)}.", f"天黑之后会去{_names(store, dark, lang)}。"), lang)
+    first = pick(("이 일정에는 해가 진 뒤에 밤 풍경을 볼 만한 곳이 없습니다.", "This plan has no stop for night views after dark.", "这个行程在天黑之后没有可以看夜景的地方。"), lang)
+    near = [i for i in store.places if store.lit_at_night(i) and i not in cond.exclude and store.region_of(i) not in cond.away]
+    if not near:
+        return first
+    n = _names(store, near, lang)
+    if not plan:
+        return pick((f"밤까지 여는 곳으로는 {josa(n, '이', '가')} 있습니다.", f"{n} {'stay' if len(near) > 1 else 'stays'} open into the night.", f"开放到夜间的有{n}。"), lang)
+    return first + pick((f" 밤까지 여는 곳으로는 {josa(n, '이', '가')} 있으니, 끝나는 시각을 늦추고 이름을 말씀해 주세요.", f" {n} {'stay' if len(near) > 1 else 'stays'} open into the night, so give me a later finishing time and the name to include.", f"开放到夜间的有{n}，请告诉我更晚的结束时间和想去的地方。"), lang)
 
 
 def absent_lines(store: Store, p: Parsed, lang: str) -> list[str]:

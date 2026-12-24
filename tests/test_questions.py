@@ -284,3 +284,128 @@ def test_hours_of_every_place(real):
 def test_hours_question(real, lang, said):
     _, ev, _ = asked(real, lang, said)
     assert not [d for n, d in ev if n == "error"] and re.search(r"\d\d:\d\d", " ".join(texts(ev)))
+
+
+WEST = {"ko": "내일 어른 둘 아이 하나 서부 저녁 7시까지", "en": "Two adults and one child in the west tomorrow until 7pm", "zh": "明天两个大人带一个孩子去西部玩到晚上7点"}
+
+
+@pytest.mark.parametrize(("lang", "said", "fact"), [
+    ("ko", "무료인 곳은 어디야?", "이 일정에서 입장료가 없는 곳은 협재해수욕장"), ("en", "which stops are free?", "Hyeopjae Beach"), ("en", "Are there any stops that are free?", "Hyeopjae Beach"), ("zh", "哪些景点免费？", "挟才海水浴场"),
+    ("ko", "어디가 사진 찍기 제일 좋아?", "들르는 곳 가운데 사진 찍기 좋은 곳은"), ("en", "which stop is best for photos?", "best for photos"), ("zh", "哪个地方最适合拍照？", "行程中适合拍照的是"),
+    ("ko", "아이들이 제일 좋아할 곳은 어디야?", "들르는 곳 가운데 아이와 가기 가장 좋은 곳은"), ("en", "Which one is best for the kids?", "best for children"), ("zh", "哪里最适合孩子？", "行程中最适合带孩子去的是"),
+    ("ko", "현금 필요해?", "현금 결제 정보는 자료에 없습니다."), ("en", "Do we need cash?", "The data has no information on paying in cash."), ("zh", "需要带现金吗？", "资料中没有现金支付方面的信息。"),
+])
+def test_picking_among_the_stops(real, lang, said, fact):
+    t = Talk(real, FakeModel(writes=MADE_UP[lang]), lang)
+    t.say(WEST[lang])
+    had, out = t.stops, texts(t.say(said))
+    assert t.stops == had and fact in out[0] and MADE_UP[lang] not in out
+    for i in {i for i, p in real.places.items() if p["fee"]["adult"]} if "무료" in said or "free" in said or "免费" in said else ():
+        assert real.name(i, lang) not in out[0]
+
+
+@pytest.mark.parametrize(("lang", "said"), [("en", "Is parking free?"), ("en", "Do we have any free time?"), ("en", "Which stops allow photos?"), ("ko", "사진 찍어도 되는 곳은 어디야?"), ("ko", "주차 무료인 곳 어디야?")])
+def test_other_questions_with_the_same_words(real, lang, said):
+    t = Talk(real, FakeModel(down=True), lang)
+    t.say(WEST[lang])
+    assert not re.search(r"입장료가 없는|entrance fee|best for|찍기 좋은", " ".join(texts(t.say(said))))
+
+
+@pytest.mark.parametrize(("lang", "said", "hours", "fee"), [
+    ("ko", "성산일출봉 여는 시간이랑 입장료 알려 줘", "06:00", "5,000원"), ("en", "What time does Seongsan open and how much is it?", "06:00", "5,000 won"), ("zh", "城山日出峰几点开门，门票多少钱？", "06:00", "5,000韩元"),
+])
+def test_hours_and_fee_in_one_question(real, lang, said, hours, fee):
+    out = " ".join(texts(asked(real, lang, said)[1]))
+    assert hours in out and fee in out
+
+
+def test_free_entry_said_another_way(real):
+    """'무료로 방문할 수 있습니다'도 요금이 있는 곳에는 쓸 수 없다."""
+    said = " ".join(texts(asked(real, "ko", "성산일출봉은 어떤 곳이야?", writes="성산일출봉은 무료로 방문할 수 있습니다.")[1]))
+    assert "무료로 방문" not in said
+
+
+@pytest.mark.parametrize(("said", "fact"), [("How much is Seongsan?", "5,000 won"), ("Is there parking at Seongsan?", "Seongsan Ilchulbong")])
+def test_seongsan_is_the_peak(real, said, fact):
+    assert fact in " ".join(texts(asked(real, "en", said)[1]))
+
+
+@pytest.mark.parametrize(("lang", "said", "day", "wind"), [
+    ("ko", "오늘 날씨 어때?", "12월 22일 화요일 예보는", ""), ("en", "What's the weather like today?", "The forecast for Tuesday, December 22 is", ""), ("zh", "现在天气怎么样？", "12月22日星期二预报", ""),
+    ("ko", "오늘 바람 많이 불어?", "12월 22일 화요일 예보는", "바람은 가장 셀 때 초속 5m로 강하지 않습니다."), ("en", "Is it windy today?", "The forecast for Tuesday, December 22 is", "The wind is not strong, at most 5 m/s."), ("zh", "今天风大吗？去哪里好？", "12月22日星期二预报", "风不大，最大风速每秒5米。"),
+    ("ko", "날씨 어때?", "12월 23일 수요일 예보는", ""),
+])
+def test_the_weather_of_the_day_asked(real, lang, said, day, wind):
+    """내일 일정을 두고 오늘 날씨를 물으면 오늘 예보로 답한다."""
+    cast = {"rain": [0.0] * 24, "wind": [5.0] * 24, "temp": [9.0] * 24, "cloud": [20] * 24}
+    real.forecast = {(r, date(2026, 12, d)): cast for r in ("jeju-si", "east", "south", "west") for d in (22, 23)}
+    try:
+        t = Talk(real, FakeModel(down=True), lang)
+        t.say(SOUTH[lang])
+        had, out = t.stops, texts(t.say(said))
+    finally:
+        real.forecast = {}
+    assert t.stops == had and out[0].startswith(day) and (not wind or out[1] == wind)
+
+
+EAST2 = {"ko": "내일 둘이 동부", "en": "2 adults east tomorrow", "zh": "明天两个人去东边"}
+
+
+def told(store, lang: str, *said: str) -> str:
+    """차례로 말하고 마지막 답을 한 줄로 돌려준다. 일정은 그대로여야 한다."""
+    t = Talk(store, FakeModel(down=True), lang)
+    for x in said[:-1]:
+        t.say(x)
+    had = t.stops
+    out = texts(t.say(said[-1]))
+    assert t.stops == had
+    return " ".join(out)
+
+
+@pytest.mark.parametrize(("lang", "said", "fact"), [
+    ("ko", "입장료 제일 비싼 데가 어디야?", "가장 비싼 곳은 아쿠아플라넷 제주입니다. 어른 한 사람에 45,500원입니다."), ("en", "which stop is the cheapest?", "Seongsan Ilchulbong is the cheapest, at 5,000 won"), ("zh", "哪里最贵？", "最贵的是Aqua Planet济州，大人每位45,500韩元"),
+    ("ko", "엄마가 좋아하실 만한 데 있어?", "걷기 편한 곳은 아쿠아플라넷 제주입니다."), ("zh", "哪里最适合他们？", "走起来最轻松的是Aqua Planet济州"),
+    ("en", "which stop has free entry for children?", "Seongsan Ilchulbong costs 2,500 won for a child and is free under age 7."), ("ko", "65세 이상은 무료야?", "65세 이상 내국인은 무료입니다."),
+    ("ko", "해가 몇 시에 져?", "해가 17:31쯤 집니다."), ("ko", "해가 지는 시간은?", "해가 17:31쯤 집니다."), ("en", "what time is sunset?", "the sun sets in Jeju at about 17:31"), ("zh", "几点天黑？", "济州日落约在17:31"),
+    ("en", "How long is the drive to the first stop?", "It takes 11 minutes by car from Seongsan to Udo Island."), ("ko", "첫 번째 장소까지 얼마나 걸려?", "성산에서 우도까지 차로 11분"), ("zh", "到第一站要多久？", "从城山到牛岛开车11分钟"), ("en", "How long do we stay at the first stop?", "3 hours in all"),
+    ("en", "How windy will it be tomorrow?", "There is no forecast for Wednesday, December 23 yet."), ("zh", "下雨的话你可以做什么？", "如果下雨"), ("en", "Where can we see night views?", "no stop for night views after dark"),
+])
+def test_answers_read_from_the_plan(real, lang, said, fact):
+    assert fact in told(real, lang, EAST2[lang], said)
+
+
+def test_windy_without_a_plan(real):
+    assert "There is no forecast" in told(real, "en", "How windy will it be tomorrow?")
+
+
+@pytest.mark.parametrize(("lang", "said"), [
+    ("ko", "아이한테 제일 위험한 곳은 어디야?"), ("ko", "아이한테 제일 안 좋은 곳은 어디야?"), ("ko", "사진 찍기 가장 별로인 곳 어디야?"), ("zh", "哪里最不适合孩子？"), ("en", "what's the best way to entertain kids in the car?"),
+    ("en", "How much is a taxi to Seongsan?"), ("en", "when do restaurants in Seongsan close?"),
+])
+def test_nothing_in_the_data_to_answer_with(real, lang, said):
+    """가장 나쁜 곳을 물었을 때 좋은 곳을, 택시비를 물었을 때 관광지 요금을 대지 않는다."""
+    assert told(real, lang, EAST2[lang], said) == answers.unknown_line(lang)
+
+
+@pytest.mark.parametrize(("lang", "said"), [("en", "what is the best time to take photos?"), ("ko", "아이가 좋아할 만한 점심 뭐가 좋아?")])
+def test_a_time_or_a_dish_is_not_a_place(real, lang, said):
+    out = told(real, lang, EAST2[lang], said)
+    assert "best for" not in out and "가장 좋은 곳" not in out
+
+
+@pytest.mark.parametrize(("lang", "said", "region"), [
+    ("ko", ("서귀포에 무료인 곳 어디야?",), "south"), ("zh", ("西归浦有什么免费的地方？",), "south"), ("en", ("Which free places are open on Monday in Jeju City?",), "jeju-si"),
+    ("ko", (EAST2["ko"], "제주시에 무료 관광지 어디 있어?"), "jeju-si"), ("en", (EAST2["en"], "what free places are there in the west?"), "west"),
+])
+def test_free_places_in_the_region_they_name(real, lang, said, region):
+    named = {m["id"] for m in real.find_names(told(real, lang, *said), every=True) if m["id"] in real.places}
+    assert named and {real.region_of(i) for i in named} == {region}
+
+
+@pytest.mark.parametrize(("lang", "said", "ask", "free", "pays"), [
+    ("ko", "내일 7살 아이랑 해녀박물관이랑 섭지코지", "7살은 어디가 무료야?", "제주해녀박물관, 섭지코지입니다.", "아쿠아플라넷 제주는 어린이 41,400원입니다."), ("ko", "내일 7살 아이랑 해녀박물관이랑 섭지코지", "아이 무료인 곳 어디야?", "제주해녀박물관, 섭지코지입니다.", "3살 미만은 무료"),
+    ("zh", "明天带7岁孩子去海女博物馆和涉地可支", "哪些地方孩子免费？", "孩子可以免费进入济州海女博物馆、涉地可支", "未满3岁免费"), ("zh", "明天带3岁的孩子去东边", "孩子要买票吗？", "孩子可以免费进入", "儿童票"), ("ko", "내일 7개월 아기랑 동부", "아기는 무료야?", "아이가 무료로 들어가는 곳은", "3살 미만은 무료"),
+])
+def test_what_a_child_pays(real, lang, said, ask, free, pays):
+    out = told(real, lang, said, ask)
+    assert free in out and pays in out

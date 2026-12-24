@@ -34,6 +34,7 @@ class Facts:
     day: date | None = None
     cond: Conditions | None = None
     plan: dict | None = None  # 답이 다루는 일정
+    asked: bool = False  # 일정을 알리는 말이 아니라 물음에 대한 답인가
     away: set[str] = field(default_factory=set)  # 자료에 없는 유명한 곳 가운데 사실에도 나오지 않는 것의 정규식
 
     @property
@@ -282,7 +283,7 @@ def change_facts(store: Store, cond: Conditions, plan: dict, lang: str) -> Facts
 
 
 def ask_facts(store: Store, cond: Conditions, plan: dict | None, ids: list[str], extra: list[str], lang: str) -> Facts:
-    f = Facts(topic=set(ids), cond=cond, plan=plan)
+    f = Facts(topic=set(ids), cond=cond, plan=plan, asked=True)
     for pid in ids:
         f.lines.append(place_line(store, pid, cond.day, lang))
         f.ids.add(pid)

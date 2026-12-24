@@ -20,7 +20,7 @@ from .revise import Revision, fresh, revise
 from .search import LABELS, Search
 from .sky import mood, report
 from .store import REGIONS, Store
-from .trip import BUFFER, FORCED, Outcome, make_plan, meal_options, misfit, place_value, spoiled, why_not, wished
+from .trip import BUFFER, FORCED, Outcome, edible, make_plan, meal_options, misfit, place_value, spoiled, why_not, wished
 from .understand import Parsed
 from .verify import check
 from .wording import josa, left_out, pick, region_text
@@ -28,6 +28,7 @@ from .wording import josa, left_out, pick, region_text
 log = logging.getLogger("uvicorn.error")
 PREFERRED = ["qwen3.5:4b", "qwen3:4b-instruct", "qwen3:4b", "qwen3:8b", "gemma4:e2b", "gemma4:e4b"]
 EMBEDDERS = ("embed", "bge", "e5", "minilm")
+NO_UNDO = "되돌릴 일정이 없습니다.", "There is nothing to undo.", "没有可以撤销的行程。"
 AFTERNOON = 840  # 이 뒤에는 첫째 예시를 내일 일정으로 바꿔 보인다
 SAMPLES = 8  # 지니고 있을 견본의 수. 세 언어의 지금 것과 5분 뒤의 것이면 여섯이다
 WATCHED = 1800  # 첫 화면을 연 사람이 이만큼(초) 없으면 견본을 미리 짜 두지 않는다
@@ -44,6 +45,7 @@ class Session:
     shown: set[str] = field(default_factory=set)  # '다른 코스'에서 피할 곳
     topic: list[str] = field(default_factory=list)  # 바로 앞에서 이야기한 장소
     gone: list[str] = field(default_factory=list)  # 바로 앞 차례에 일정에서 빠진 곳
+    idle: bool = False  # 바로 앞에 고쳐 달라고 한 말로 일정이 바뀌지 않았는가
     rel: dict[str, float] = field(default_factory=dict)  # 마지막 검색의 점수. 추천할 말을 고를 때 다시 쓴다
     ready: bool = False  # 바로 앞 차례에 모델이 있었는가
     wish: str = ""  # 여행을 부탁한 말. '비가 그쳤어'처럼 고치는 말 대신 이것으로 자료를 찾는다
@@ -161,7 +163,7 @@ class Agent:
         """
         async with sess.lock:
             sess.touched = time.time()
-            before = {k: getattr(sess, k) for k in ("cond", "plan", "was", "history", "topic", "gone", "rel", "wish")} | {"shown": set(sess.shown)}
+            before = {k: getattr(sess, k) for k in ("cond", "plan", "was", "history", "topic", "gone", "rel", "wish", "idle")} | {"shown": set(sess.shown)}
             settled = False
             try:
                 async with aclosing(self._handle(sess, inp)) as steps:
@@ -194,7 +196,8 @@ class Agent:
         beyond = answers.beyond(inp.message, lang, bool(old_plan))
         told_who = not p.edits and not p.extend and not {*p.fields} - {"adults", "children"}
         plain = not (p.fields or p.edits or p.extend) or bool(beyond) and told_who  # 'share this itinerary with my mom'의 엄마는 함께 가는 사람이 아니다
-        if beyond and (plain or p.intent == "ask"):  # 예약처럼 할 수 없는 일만 부탁했거나 버스로 얼마나 걸리는지 물었다
+        no_car = p.intent == "plan" and not old_plan and re.search(rules.NO_CAR, inp.message, re.I)  # 차가 없다고 알려 준 것이니 일정은 짜 준다
+        if beyond and (plain and not no_car or p.intent == "ask"):  # 예약처럼 할 수 없는 일만 부탁했거나 버스로 얼마나 걸리는지 물었다
             p.intent = "ask" if old_plan and answers.leads(inp.message) in ("cost", "end") else "chat"  # '버스 타고 돌아갈 건데 몇 시에 끝나?'에는 끝나는 시각도 답한다
         elif p.intent == "chat" and plain and not p.again and answers.service(inp.message) and answers.asking(inp.message):
             p.intent = "ask"  # '식당 직원이 영어 할 줄 알아?'는 이 서비스에 거는 말이 아니다
@@ -214,8 +217,12 @@ class Agent:
             return
 
         # 2. 조건 고치기
+        if old_plan and not p.more and p.intent == "edit":
+            self._rather(sess, p)
         if p.more and old_plan:
             await self._one_more(sess, p)
+        if old_plan and p.fields.get("thrifty") and p.intent == "edit":
+            await self._cheap_meal(sess, p)
         rev = revise(store, old_cond, old_plan, [x for _, x in sess.history], p)
         if rev.same:
             for ev in self._stay(sess, p, rev, lang):
@@ -249,6 +256,33 @@ class Agent:
         t = time.perf_counter()
         yield "step", {"name": "plan", "state": "start"}
         out, kept = self._plan(rev, rel, old_plan)
+        if out.plan and old_plan and rev.change.keep and (p.fields.get("pace") == "relaxed" and not p.extend and "end" not in p.fields or p.fields.keys() == {"stay"} and not p.edits):
+            out = self._no_more(rev, rel, old_plan, out)
+        cheaper = bool(old_plan) and rev.change.keep and p.fields.keys() == {"thrifty"} and rev.cond.thrifty and not p.edits
+        if cheaper and not (out := self._cheaper(rev, rel, old_plan, out)):
+            yield "step", {"name": "plan", "state": "done", "ms": ms(t), "options": 0}
+            sess.history.pop()
+            rev.cond = old_cond
+            for ev in self._stay(sess, p, rev, lang, changes.no_cheaper_lines(old_plan, lang)):
+                yield ev
+            yield "done", self._done(sess, t0, lang, p.intent)
+            return
+        shift = next((x[6:] for x in p.notes if x.startswith("shift:")), None)
+        if shift and old_plan and not (out.plan and any(s["meal"] == shift for s in out.plan["stops"])):
+            yield "step", {"name": "plan", "state": "done", "ms": ms(t), "options": 0}
+            sess.history.pop()
+            rev.cond = old_cond
+            for ev in self._stay(sess, p, rev, lang, [changes.no_shift_line(shift, p.fields["meal_at"][shift], lang)]):  # 끼니를 거르면서까지 옮기지는 않는다
+                yield ev
+            yield "done", self._done(sess, t0, lang, p.intent)
+            return
+        if old_plan and rev.change.keep and p.missing and not p.fields and not p.edits and not p.extend:
+            yield "step", {"name": "plan", "state": "done", "ms": ms(t), "options": 0}
+            sess.history.pop()
+            for ev in self._stay(sess, p, rev, lang):  # 자료에 없는 곳만 부탁했으면 일정은 그대로 둔다
+                yield ev
+            yield "done", self._done(sess, t0, lang, p.intent)
+            return
         plan, cond = out.plan, rev.cond
         if plan and plan["no_order"]:
             cond = cond.model_copy(update={"order": []})  # 지킬 수 없는 차례는 다음부터 따지지 않는다
@@ -268,6 +302,7 @@ class Agent:
 
         # 5. 검산
         t = time.perf_counter()
+        sess.idle = bool(old_plan) and changes.same_day(old_plan, plan, old_cond, cond)
         plan["checks"], plan["opened"] = check(store, cond, plan), hints.opened(old_plan, plan, old_cond, cond)
         if remade(plan):
             plan |= {"diff": None, "stops": [{**s, "change": None} for s in plan["stops"]]}
@@ -289,6 +324,8 @@ class Agent:
             kind, facts, backup = "change", fact.change_facts(store, cond, plan, lang), []
             first = changes.tell(store, old_cond, cond, plan, p, rev, lang, bool(told)) + narrate.asked_lines(store, cond, plan, lang) + narrate.uneven_lines(store, cond, plan, lang)
             last = heads_up + care
+            if cheaper or "cheap_meal" in p.notes and plan["totals"]["cost"] < old_plan["totals"]["cost"]:
+                first += changes.saved_lines(old_plan, plan, lang)
             if not plan["diff"]["added"]:
                 model = None  # 새로 넣은 곳이 없으면 더 풀어 줄 말도 없다
         else:
@@ -339,6 +376,51 @@ class Agent:
         else:
             p.edits = edits
 
+    def _rather(self, sess: Session, p: Parsed) -> None:
+        """'노을 말고 숲이 좋겠어'인데 일정에 숲이 없으면, 가장 맞지 않는 한 곳을 숲과 바꾸자는 말로 본다."""
+        store, plan = self.store, sess.plan
+        if p.edits or p.other or p.fields.keys() - {"interests", "avoid"} or not re.search(rules.RATHER, p.text, re.I):
+            return
+        want = [m for m in p.mentions if m.kind == "taste" and m.role == "want"]
+        kind = next((k for m in want for k, rx in rules.KIND.items() if re.fullmatch(rx, m.text, re.I)), None)
+        todo = [s["id"] for s in plan["stops"] if s["kind"] == "place" and s["status"] == "todo" and s["id"] not in sess.cond.must]
+        if not kind or not todo or {s["id"] for s in plan["stops"]} & {*store.of_kind(kind)}:
+            return
+        tastes = lambda i: {*store.places[i]["interests"]}  # noqa: E731
+        worst = min(todo, key=lambda i: (not tastes(i) & {*p.unwanted}, bool(tastes(i) & {m.value for m in want}), place_value(sess.cond, store.places[i], sess.rel.get(i, 0))))
+        p.more, p.edits = kind, [{"op": "swap", "id": worst, "to": None}]
+        p.fields.pop("interests", None)
+
+    async def _cheap_meal(self, sess: Session, p: Parsed) -> None:
+        """'더 싼 식당으로 바꿔 줘'에 지금보다 저렴한 음식점을 고른다. 실제로 짜 보고, 다른 곳을 빼지 않아도 되는 것만 권한다. 끼니를 말하지 않았으면 손대지 않는다."""
+        store, plan = self.store, sess.plan
+        todo = [s for s in plan["stops"] if s["kind"] == "meal" and s["status"] == "todo"]
+        free = {e["id"] for e in p.edits if e["op"] == "swap" and not e.get("to")}
+        named = {m.value for m in p.mentions if m.kind == "meal"}
+        if not (free & {s["id"] for s in todo} or named or re.search(rules.EATERY, p.text, re.I)):
+            return
+        mine = [s for s in todo if s["id"] in free or s["meal"] in named] or ([] if named else todo)
+        if not mine:  # 일정에 없는 저녁을 저렴하게 먹고 싶다고 했다. 다른 끼니를 바꾸지 않는다
+            return
+        p.edits = [e for e in p.edits if e["id"] not in {s["id"] for s in mine}]
+        for k in ("thrifty", "lunch", "dinner"):
+            p.fields.pop(k, None)
+        had, found = {s["id"] for s in plan["stops"]}, []
+        regions = {*sess.cond.regions} or {store.region_of(i) for i in had}
+        for s in mine:
+            wish = {*(p.fields.get("food_at", {}).get(s["meal"]) or p.fields.get("food", []))}
+            cost = lambda i: store.cost(i, sess.cond.adults, sess.cond.children, sess.cond.day)  # noqa: E731
+            rows = [i for i, r in store.restaurants.items() if i not in had and i not in sess.cond.exclude and r["region"] in regions and cost(i) < s["cost"] and edible(store, sess.cond, i, s["meal"]) and (not wish or wish & {*r["tags"]})]
+            for i in sorted(rows, key=lambda i: store.minutes(s["id"], i))[:TRY_KIND]:
+                edits = [*p.edits, *found, {"op": "swap", "id": s["id"], "to": i}]
+                out, _ = self._plan(revise(store, sess.cond, plan, [x for _, x in sess.history], replace(p, edits=edits, notes=[])), sess.rel, plan)
+                await asyncio.sleep(0)
+                if out.plan and had - {e["id"] for e in edits} | {i} <= {x["id"] for x in out.plan["stops"]}:
+                    found.append(edits[-1])
+                    break
+        p.edits += found
+        p.notes.append("cheap_meal" if found else "no_cheap_meal")
+
     def _plan(self, rev: Revision, rel: dict[str, float], old_plan: dict | None) -> tuple[Outcome, list[str]]:
         """일정을 짠다. 바꿔 넣어 달라고 한 곳을 넣을 수 없으면 그 자리에 있던 곳을 되살린다. (결과, 되살린 곳)"""
         cond, change = rev.cond, rev.change
@@ -356,13 +438,44 @@ class Agent:
         rev.cond, now_in = back, {s["id"] for s in again.plan["stops"]}
         return again, [was for was in lost.values() if was in now_in]
 
-    def _stay(self, sess: Session, p: Parsed, rev: Revision, lang: str) -> list[Event]:
+    def _no_more(self, rev: Revision, rel: dict[str, float], old_plan: dict, out: Outcome) -> Outcome:
+        """천천히 다니자고 했는데 들를 곳이 늘었으면, 있던 곳만으로 다시 짠다."""
+        places = lambda x: {s["id"] for s in x["stops"] if s["kind"] == "place"}  # noqa: E731
+        had = places(old_plan)
+        if len(places(out.plan)) <= len(had):
+            return out
+        cond = rev.cond.model_copy(update={"exclude": [*rev.cond.exclude, *(i for i in self.store.places if i not in had and i not in rev.cond.must and i not in rev.cond.exclude)]})
+        again = make_plan(self.store, cond, rel, rev.change)
+        if not again.plan:
+            return out
+        now_in = places(again.plan)
+        again.plan["excluded"] = [x for x in out.plan["excluded"] if x["id"] not in now_in]
+        return again
+
+    def _cheaper(self, rev: Revision, rel: dict[str, float], old_plan: dict, out: Outcome) -> Outcome | None:
+        """더 저렴하게 해 달라고 했으면 정말 싸진 일정만 내놓는다. 그대로면 돈이 많이 드는 곳부터 하나씩 빼고 다시 짜 본다."""
+        was, cost = old_plan["totals"]["cost"], lambda x: x.plan["totals"]["cost"]
+        if out.plan and cost(out) < was:
+            return out
+        dear = sorted((s for s in old_plan["stops"] if s["status"] == "todo" and s["cost"] and s["id"] not in rev.cond.must), key=lambda s: -s["cost"])[:TRY_KIND]
+        found = []
+        for s in dear:
+            cond = rev.cond.model_copy(update={"exclude": [*rev.cond.exclude, s["id"]]})
+            again = make_plan(self.store, cond, rel, rev.change)
+            if again.plan and cost(again) < was:
+                found.append((max(0, len(old_plan["stops"]) - len(again.plan["stops"])), cost(again), len(found), again, cond))
+        if not found:
+            return None
+        *_, best, rev.cond = min(found, key=lambda x: x[:3])
+        return best
+
+    def _stay(self, sess: Session, p: Parsed, rev: Revision, lang: str, told: list[str] = []) -> list[Event]:
         """조건이 앞과 같아 다시 짤 것이 없을 때. 일정은 그대로 두고 들은 것에만 답한다. 되돌릴 것도 남기지 않는다."""
         store, cond = self.store, rev.cond
         stops = [{**s, "change": None, "why": ["asked", *(c for c in s["why"] if c != "asked")][:3] if s["id"] in cond.must else s["why"]} for s in sess.plan["stops"]]
         plan = {**sess.plan, "diff": None, "opened": [], "stops": stops}
-        sess.cond, sess.plan = cond, plan
-        lines = [
+        sess.cond, sess.plan, sess.idle = cond, plan, True
+        lines = told or [
             *changes.note_lines(store, cond, p, plan, plan, lang), *changes.fixed_lines(store, rev.fixed, lang), *narrate.request_lines(store, cond, plan, lang, plan, set(rev.asked)),
             *changes.limit_lines(store, cond, plan, lang, plan, p.fields), *changes.meal_lines(store, cond, plan, p, plan, lang)[0],
             *changes.order_lines(store, plan, p, lang), *changes.keep_lines(store, plan, rev.asked, lang),
@@ -382,7 +495,7 @@ class Agent:
             elif inp.action:
                 p.edits = [from_button(inp.action, store)]
             return p, model, "screen"
-        p = understand.by_rules(inp.message, store, sess.cond, plan, inp.lang, sess.topic, sess.gone)
+        p = understand.by_rules(inp.message, store, sess.cond, plan, inp.lang, sess.topic, sess.gone, sess.wish)
         raw = None
         if model:
             try:
@@ -426,7 +539,7 @@ class Agent:
         """질문과 인사. 일정은 건드리지 않는다."""
         store, cond, plan, message = self.store, sess.cond, sess.plan, inp.message
         if p.intent == "chat":
-            own = None if answers.beyond(message, lang, bool(plan)) or answers.courtesy(message) else model  # 하지 못하는 일과 인사는 정해 둔 말로 답한다
+            own = None if answers.beyond(message, lang, bool(plan)) or answers.courtesy(message) or answers.about_me(message) else model  # 하지 못하는 일과 인사는 정해 둔 말로 답한다
             async for ev in self._speak("chat", fact.Facts().finish(), message, lang, own, answers.template_chat(message, lang, plan)):
                 yield ev
             return
@@ -443,8 +556,33 @@ class Agent:
         kinds = [] if about or p.missing else list(dict.fromkeys(x for m in p.mentions if m.kind == "food" and m.role != "avoid" for x in dishes.get(m.value, [m.value])))  # '흑돼지집 어디 있어?'
         if meals and not eatery and not about and not p.missing and not p.fields and re.search(answers.EATERY, message, re.I) and "halal" not in asks and not re.search(rules.EAT_ASK if not asks else r"추천|recommend|suggest|推荐", message, re.I):
             about = meals  # '식당에 주차할 수 있어?'의 식당은 일정에 있는 곳이다
+        if not about and not p.missing and not kinds and (answers.leads(message) in ("", "cost") and not re.search(answers.WHOLE, message, re.I)) and re.search(f"{answers.ASPECT['fee']}|{answers.ASPECT['hours']}|{answers.FACILITY['parking'][0]}", message, re.I):
+            about = self._like_its_town(p)
+            if not about and not asks and re.search(answers.AROUND_TOWN, message, re.I) and not re.search(answers.FIND, message, re.I) and any(m.kind == "town" for m in p.mentions):
+                yield "say", {"text": answers.unknown_line(lang), "by": "code"}  # '성산까지 택시비 얼마야?'에 다른 관광지를 대면 엉뚱하다
+                return
         extra = self._why_absent(cond, plan, about, lang) if plan else []
         lead = answers.leads(message) if plan and not about and not p.missing else ""
+        if not about and not p.missing and not lead:
+            told, ids = answers.pick_answer(store, cond, plan, message, lang, p)
+            if not told and (sun := answers.sun_answer(message, p.fields.get("day", cond.day), lang)):
+                told = sun
+            if not told and re.search(rules.NIGHT_VIEW, message, re.I):
+                told = [changes.night_line(store, cond, plan, lang)]
+            seeks, day = re.search(answers.FIND, message, re.I), p.fields.get("day") or next((m.value for m in reversed(p.mentions) if m.kind == "day" and m.value >= cond.today), None) or (cond.today if re.search(answers.RIGHT_NOW, message, re.I) else cond.day)
+            windy, wet = bool(re.search(rules.ASK_WIND, message, re.I)), bool(re.search(answers.RAIN_ASK, message, re.I))
+            if not told and (windy or wet or re.search(answers.SKY, message, re.I) and (not plan or day != cond.day) and "weather" not in p.fields):  # 'How windy will it be?'의 windy는 날씨를 알려 준 말이 아니다
+                on = cond if day == cond.day else cond.model_copy(update={"day": day, "weather": "forecast"})
+                told = [answers.sky_line(store, on, lang), *(answers.wind_line(store, on, lang) if windy else [])]
+                if seeks:  # '今天风大吗？去哪里好？'는 갈 곳도 물었다
+                    for line in told:
+                        yield "say", {"text": line, "by": "code"}
+                    told = []
+            if told:
+                sess.topic = ids[:1] or sess.topic
+                for line in told:
+                    yield "say", {"text": line, "by": "code"}
+                return
         if not about and not p.missing and not (asks and (eatery or kinds)):
             told, ids = ([], []) if lead == "end" or lead == "cost" and "parking" not in asks else answers.service_answer(store, plan, message, lang)
             if not lead and not told:
@@ -473,6 +611,7 @@ class Agent:
         ranked, how = await self.search.rank(message, rt["embed"] if model else None)
         found = {"name": "search", "state": "done", "how": how, "query": message, "total": len(ranked), "top": ranked[:8]}
         if p.missing and not about:  # 자료에 없는 곳은 없다고 밝히고 비슷한 곳을 권한다
+            sess.idle = bool(plan)
             likes = p.missing[0]["like"]
             sess.topic = likes[:1]
             yield "step", {**found, "ms": ms(t)}
@@ -497,7 +636,7 @@ class Agent:
             wish = list(dict.fromkeys(x for m in ("lunch", "dinner") for x in wished(view, m)))
             served = [o for o in meals if {*wish} & {*store.restaurants[o.node]["tags"]}]
             if wish and not served:
-                first = [changes.no_food_line(wish, lang)]
+                first = [changes.no_food_line(store, view, wish, lang, plan)]
             meals = served if wish and not about else served or meals  # 흑돼지를 물었으면 고기국수집을 권하지 않는다
             ids = [*ids, *[i for i in dict.fromkeys(o.id.split("#")[0] for o in sorted(meals, key=lambda o: -o.value)) if i not in ids][:3]]
             if wish and not about:  # 음식을 대고 물었으면 어디서 얼마에 언제 먹을 수 있는지를 자료에서 읽어 답한다
@@ -518,6 +657,10 @@ class Agent:
                 empty = ev[1]["by"] == "model" and bool(re.search(answers.NO_ANSWER, text, re.I)) and not any(n in text for n in called)
                 if empty and told:
                     continue
+                if empty and food and ids and not first:  # '오늘 저녁에 뭐 먹지?'에 고를 만한 곳은 찾아 두었다
+                    empty, ev = False, ("say", {"text": answers.template_ask(store, view, message, [], ids, [], lang)[0], "by": "code"})
+                    yield ev
+                    break
                 if empty:
                     ev = "say", {"text": answers.unknown_line(lang), "by": "code"}
                 told = told or not empty
@@ -556,18 +699,31 @@ class Agent:
                 out.append(left_out(store.name(pid, lang), reason[0] if reason else rest.get(pid) or ("region" if outside else "less_fit"), lang, "absent", cond.day == cond.today))
         return out
 
+    def _like_its_town(self, p: Parsed) -> list[str]:
+        """'How much is Seongsan?'의 성산은 동네가 아니라 그 이름으로 시작하는 곳이다. 그런 곳이 하나일 때만 잇는다."""
+        store, towns = self.store, {m.value for m in p.mentions if m.kind == "town"}
+        if len(towns) != 1 or re.search(answers.AROUND_TOWN, p.text, re.I):
+            return []
+        hub = store.hubs[next(iter(towns))]
+        hits = [i for i in store.places if any(store.name(i, k).lower().startswith(hub[k].lower()) for k in ("ko", "en", "zh"))]
+        return hits if len(hits) == 1 else []
+
     def _undo(self, sess: Session, lang: str) -> list[Event]:
         """직전 일정으로 되돌린다."""
         if not sess.history:
-            return [("say", {"text": pick(("되돌릴 일정이 없습니다.", "There is nothing to undo.", "没有可以撤销的行程。"), lang), "by": "code"})]
-        sess.was = sess.plan
+            return [("say", {"text": pick(NO_UNDO, lang), "by": "code"})]
+        while len(sess.history) > 1 and sess.plan and changes.same_day(sess.history[-1][1], sess.plan, sess.history[-1][0], sess.cond):
+            sess.history.pop()  # 부탁을 들어주지 못해 일정이 그대로였던 차례는 되돌릴 것이 없다
+            sess.idle = True
+        sess.was, idle, sess.idle, late = sess.plan, sess.idle, False, sess.cond
         *sess.history, (cond, plan) = sess.history
         # 그 일정이 처음 나올 때 붙인 '새로 넣음' 같은 표시는 지운다
         sess.plan = {**plan, "diff": None, "opened": [], "stops": [{**s, "change": None} for s in plan["stops"]]}
         sess.cond, sess.gone, sess.topic = cond.model_copy(update={"lang": lang}), [], []
+        none = sess.was and changes.same_day(plan, sess.was, cond, late)  # 조건만 바뀌고 일정은 그대로였다
         return [
             ("conditions", {**self.view(sess.cond), "source": {}}), ("plan", {"plan": self.decorate(sess.plan)}),
-            ("say", {"text": pick(("직전 일정으로 되돌렸습니다.", "I restored the previous itinerary.", "已恢复到上一个行程。"), lang), "by": "code"}),
+            *(("say", {"text": x, "by": "code"}) for x in ([pick(NO_UNDO, lang)] if none else changes.undone_lines(self.store, sess.was, sess.plan, idle, lang, late, cond))),
         ]
 
     # 화면에 줄 모양 --------------------------------------------------------
