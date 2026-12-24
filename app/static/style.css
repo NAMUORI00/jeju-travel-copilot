@@ -99,7 +99,7 @@ textarea::placeholder{color:#6b7076;opacity:1}
 [data-view=day]{background:#fff}
 .day{width:var(--panel);border-right:1px solid var(--line)}
 [data-view=day] #foot{width:var(--panel);border-right:1px solid var(--line)}
-.mapwrap{position:fixed;left:var(--panel);right:0;top:calc(var(--head) + 1px);bottom:0;z-index:1}
+.mapwrap{position:fixed;left:var(--panel);right:0;top:var(--head);bottom:0;z-index:1}
 .day>section{padding:1.25rem 1.5rem 1.5rem;border-bottom:8px solid var(--back)}
 .day>.top{padding-top:1.375rem;border-bottom:0;padding-bottom:.75rem}
 .top h1{font-size:1.5rem}
@@ -114,7 +114,7 @@ textarea::placeholder{color:#6b7076;opacity:1}
 .chip span::first-letter{text-transform:uppercase}
 .whole .chip{padding-right:.75rem;border-color:var(--ink)}
 .chip.guess{color:var(--dim);font-weight:400}.chip.changed{border-color:var(--deep);background:var(--tint);color:var(--deep)}
-.jump{position:sticky;top:calc(var(--head) + 1px);z-index:3;padding:0 1.5rem;background:#fff}
+.jump{position:sticky;top:var(--head);z-index:3;padding:0 1.5rem;background:#fff}
 
 
 .course>ol>li{position:relative;padding-left:2.5rem}
@@ -265,7 +265,7 @@ body:has(dialog[open]){overflow:hidden}
  .none{padding:.625rem 0 1rem}#reply.reply{margin-left:0}.none>*+*{margin-top:.625rem}
  .day{border:0}[data-view=day] #foot{border:0}.day>section,.jump,.day>.top{padding-left:var(--pad);padding-right:var(--pad)}
  .mapwrap{position:static;height:17rem}
- .jump{top:calc(var(--head) - .125rem)}
+ .jump{top:calc(var(--head) - .375rem)}
  .cond ul{flex-wrap:nowrap;margin:0 calc(var(--pad)*-1);padding:0 var(--pad);overflow-x:auto;scrollbar-width:none}.cond li{flex:none}.chip{max-width:17rem}.chip span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  #hints{flex-wrap:nowrap;margin-left:calc(var(--pad)*-1);margin-right:calc(var(--pad)*-1);padding:0 var(--pad);overflow-x:auto;scrollbar-width:none}#hints b{flex:none;align-self:center}.hint{flex:none}
  .top h1{font-size:1.375rem}
