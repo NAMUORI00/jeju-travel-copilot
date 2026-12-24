@@ -225,3 +225,15 @@ def test_different_numbers_are_not_a_repetition(store):
 @pytest.mark.parametrize("text, polite_talk", [("고마워!", True), ("안녕하세요", True), ("hello", True), ("谢谢你", True), ("비가 그쳤어", False), ("얼마야?", False)])
 def test_courtesy(text, polite_talk):
     assert answers.courtesy(text) is polite_talk
+
+
+@pytest.mark.parametrize(("lang", "sentence", "why"), [
+    ("ko", "예약하거나 전화하거나 나중에 알려 줄 수는 없으니 해 두었다거나 해 주겠다고 하지 마세요.", "prompt"), ("ko", "다른 부탁이면 제주 여행만 도울 수 있다고 하세요.", "prompt"), ("ko", "장소 이름이나 숫자는 쓰지 마세요.", "prompt"),
+    ("en", "You cannot book, call, or notify anyone, so never say you did or will.", "prompt"), ("zh", "你不能预订、打电话或通知，不要说已经做了或会去做。", "prompt"),
+    ("ko", "비가 온 뒤에는 바닥이 미끄러우니 뛰지 마세요.", None), ("ko", "죄송하지만 제주 여행만 도울 수 있습니다.", None), ("en", "Sorry, I can only help with trips on Jeju Island.", None), ("zh", "抱歉，我只能帮忙安排济州岛的旅行。", None),
+])
+def test_the_task_is_not_read_aloud(store, lang, sentence, why):
+    """모델이 받은 지시문을 여행자에게 되뇌지 않는다. 여행자에게 하는 당부는 그대로 둔다."""
+    from app.facts import Facts
+
+    assert objection(store, Facts().finish(), sentence, lang) == why

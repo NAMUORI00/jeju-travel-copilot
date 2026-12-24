@@ -33,12 +33,8 @@ INTEREST = {
     "plants": ("꽃과 식물", "flowers and plants", "花草植物"), "food": ("먹거리", "food", "美食"), "cafe": ("차와 카페", "tea and cafes", "茶和咖啡"), "shopping": ("시장과 쇼핑", "markets and shopping", "市场购物"),
     "photo": ("사진", "photos", "拍照"), "activity": ("몸으로 하는 체험", "hands-on activities", "动手体验"), "healing": ("조용한 휴식", "quiet rest", "安静休息"), "local-life": ("현지 분위기", "local life", "当地生活"),
 }
-AVOID = {
-    "museum": ("박물관과 전시관", "museums and galleries", "博物馆和展馆"), "walk": ("많이 걷는 곳", "long walks", "需要多走路的地方"), "hiking": ("오름과 등산", "hiking", "登山徒步"),
-    "outdoor": ("야외", "outdoor places", "户外"), "sea": ("바다", "the sea", "海边"), "shopping": ("시장과 쇼핑", "markets and shopping", "市场购物"), "activity": ("몸으로 하는 체험", "active rides", "体验项目"),
-}
 FOOD = {
-    "pork": ("흑돼지", "black pork", "黑猪肉"), "seafood": ("해산물", "seafood", "海鲜"), "noodle": ("국수", "noodles", "面条"),
+    "black-pork": ("흑돼지", "black pork", "黑猪肉"), "pork": ("돼지고기", "pork", "猪肉"), "seafood": ("해산물", "seafood", "海鲜"), "noodle": ("국수", "noodles", "面条"),
     "vegetarian": ("채식", "vegetarian food", "素食"), "chicken": ("닭고기", "chicken", "鸡肉"), "beef": ("소고기", "beef", "牛肉"),
 }
 MEAL = {"lunch": ("점심", "lunch", "午餐"), "dinner": ("저녁", "dinner", "晚餐")}

@@ -39,7 +39,7 @@ export function redraw(root, ...nodes) {
   root.replaceChildren(...nodes);
   if (at < 0) return;
   const next = all();
-  (next.find((x) => x.className === had.className && x.textContent === had.textContent) ?? next[at])?.focus({ preventScroll: true });
+  (next.find((x) => x.className === had.className && x.textContent === had.textContent) ?? (next[at]?.className === had.className ? next[at] : null))?.focus({ preventScroll: true });
 }
 
 const X = 'M6 6l12 12M18 6L6 18';
@@ -61,6 +61,11 @@ export function popover(anchor, title, close, ...content) {
     anchor.setAttribute('aria-expanded', 'false');
     if (lost && anchor.isConnected) anchor.focus({ preventScroll: true }); // 다른 창을 연 때에는 그 창의 초점을 빼앗지 않는다
   });
+  box.addEventListener('keydown', (e) => { // Tab으로 창 밖에 나가지 않는다
+    if (e.key !== 'Tab') return;
+    const all = [...box.querySelectorAll('button:not(:disabled), input, select, summary')].filter((x) => x.checkVisibility()), [end, to] = e.shiftKey ? [all[0], all.at(-1)] : [all.at(-1), all[0]];
+    if (e.target === end) { e.preventDefault(); to.focus(); }
+  });
   box.showPopover();
   anchor.setAttribute('aria-expanded', 'true');
   if (innerWidth >= 768) {
@@ -69,9 +74,13 @@ export function popover(anchor, title, close, ...content) {
     box.style.left = `${Math.max(8, Math.min(a.left, innerWidth - b.width - 8))}px`;
     box.style.top = `${below ? a.bottom + 6 : above ? a.top - b.height - 6 : Math.max(8, innerHeight - b.height - 8)}px`;
   }
-  box.querySelector('[autofocus], input, select, .line, .main')?.focus({ preventScroll: true });
+  box.querySelector('[autofocus], input, select, .step button:not(:disabled), .line, .main')?.focus({ preventScroll: true });
   return () => box.isConnected && box.hidePopover();
 }
+
+
+/** 움직임을 줄인 기기에서는 미끄러지지 않고 바로 옮긴다. */
+export const glide = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth');
 
 /** 화면을 덮는 큰 창. 닫히면 문서에서도 지운다. */
 export function dialog(cls, title, close, ...content) {
@@ -79,7 +88,7 @@ export function dialog(cls, title, close, ...content) {
   const had = document.activeElement;
   const box = h('dialog', { class: cls, 'aria-label': title }, close && h('div', { class: 'p-head' }, h('h2', null, title), closer(close, () => box.close())), content);
   box.addEventListener('click', (e) => { if (e.target === box) box.close(); }); // 창 바깥을 누른 때
-  box.addEventListener('close', () => { box.remove(); if (had?.isConnected) had.focus({ preventScroll: true }); });
+  box.addEventListener('close', () => { box.remove(); if (had?.isConnected && document.activeElement === document.body) had.focus({ preventScroll: true }); }); // 창에서 고른 일이 초점을 옮겼으면 그대로 둔다
   document.body.append(box);
   box.showModal();
   return box;

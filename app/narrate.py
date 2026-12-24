@@ -7,7 +7,7 @@ from .facts import FULL, plan_regions, tip_fits
 from .models import Conditions
 from .sky import mood
 from .store import Store
-from .wording import INTEREST, at, day_text, josa, left_out, listing, party, pick, region_text, span, won
+from .wording import INTEREST, MEAL, at, day_text, josa, left_out, listing, party, pick, region_text, span, won
 
 
 def _new(s: dict) -> bool:
@@ -26,7 +26,7 @@ def headline(store: Store, cond: Conditions, plan: dict, lang: str, dated: bool 
         en = f"On {d}, this plan{t[9:]}" if t.startswith("This plan") else f"This is for {d}. {t}"
         out = [pick((f"{d}에 {t}", en, f"{d}，{t}"), lang)]
     places = [store.places[s["id"]] for s in plan["stops"] if s["kind"] == "place" and s["status"] == "todo"]
-    if cond.easy_walk and places and not any(p["walking"] == "hard" for p in places):
+    if cond.easy_walk and places and all(p["walking"] == "easy" for p in places):
         out.append(pick(("걷기 힘든 곳은 뺐습니다.", "Places that are hard to walk around are left out.", "不好走的地方没有安排。"), lang))
     if plan["start"].get("since") is not None:
         t = at(plan["start"]["t"])
@@ -47,6 +47,9 @@ def _basis(store: Store, cond: Conditions, plan: dict, lang: str) -> str:
     likes = [pick(INTEREST[t], lang) for t in want if any(t in p["interests"] for _, p in places)][:3]
     met = sum(bool({*want} & {*p["interests"]}) for _, p in places)
     taste = listing(likes, lang)
+    eat = " and ".join(pick(MEAL[s["meal"]], "en") for s in todo if s["meal"]) if lang == "en" else pick(("과 ", "", "和"), lang).join(pick(MEAL[s["meal"]], lang) for s in todo if s["meal"])
+    see, sights = f"관광지 {n}곳을 둘러보" + (f"고 {eat}을 먹" if eat else ""), f"{n} sight{'s' if n > 1 else ''}"  # 끼니는 관광지 수에 들지 않으니 따로 말한다
+    lunch_en, lunch_zh = f", with {eat} on the way" * bool(eat), f"，另安排{eat}" * bool(eat)
     if not todo:
         return pick(("남은 시간에 더 들를 만한 곳이 없습니다.", "Nothing more fits into the time left.", "剩下的时间没有更多可以安排的地方。"), lang)
     if not n:
@@ -59,14 +62,14 @@ def _basis(store: Store, cond: Conditions, plan: dict, lang: str) -> str:
         row = (f"비가 오는 시간에는 비가 와도 볼 수 있는 곳을 넣어 {region} 일정을 구성했습니다.", f"This plan for {region} keeps the hours of rain for places you can still enjoy when it is wet.", f"{region}行程在下雨的时段安排了雨天也能参观的地方。")
     elif sheltered and len(sheltered) >= len(soaked):
         row = (f"비가 와도 볼 수 있는 곳을 중심으로 {region} 일정을 구성했습니다.", f"Because of the rain, this plan for {region} is built around places you can still enjoy when it is wet.", f"考虑到下雨，{region}行程以雨天也能参观的地方为主。")
-    elif mood(store, cond) == "wind":
+    elif mood(store, cond) == "wind" and not any(p["wind_sensitive"] for _, p in places):
         row = (f"바람이 강해 바닷가와 배편을 피해서 {region} 일정을 구성했습니다.", f"The wind is strong, so this plan for {region} stays away from the exposed coast and the ferry.", f"风大，{region}行程避开了海边和渡轮。")
     elif likes and met * 2 < n:
-        row = (f"{region}에서 {n}곳을 둘러보며, 그 가운데 {met}곳은 {taste}에 맞춰 골랐습니다.", f"This plan for {region} has {n} stops, {met} of them chosen for {taste}.", f"{region}行程共{n}处，其中{met}处按{taste}挑选。")
+        row = (f"{region}에서 관광지 {n}곳을 둘러보며, 그 가운데 {met}곳은 {taste}에 맞춰 골랐습니다.", f"This plan for {region} has {sights}, {met} of them chosen for {taste}.", f"{region}行程共{n}处景点，其中{met}处按{taste}挑选。")
     elif likes:
-        row = (f"{taste} 위주로 {region}에서 {n}곳을 둘러보는 일정입니다.", f"This plan for {region} has {n} stop{'s' if n > 1 else ''} focused on {taste}.", f"{region}行程以{taste}为主，共{n}处。")
+        row = (f"{taste} 위주로 {region}에서 {see}는 일정입니다.", f"This plan for {region} has {sights} focused on {taste}{lunch_en}.", f"{region}行程以{taste}为主，共{n}处景点{lunch_zh}。")
     else:
-        row = (f"{region}에서 {n}곳을 둘러보는 일정입니다.", f"This plan takes you to {n} place{'s' if n > 1 else ''} in {region}.", f"为您安排了{region}的{n}处景点。")
+        row = (f"{region}에서 {see}는 일정입니다.", f"This plan takes you to {sights} in {region}{lunch_en}.", f"为您安排了{region}的{n}处景点{lunch_zh}。")
     text = pick(row, lang)
     if len(todo) < len(plan["stops"]):  # 길을 나선 뒤에 다시 짰다
         text = pick(("남은 시간에는 ", "For the rest of the day: ", "剩下的时间里，"), lang) + text
@@ -144,6 +147,14 @@ def asked_lines(store: Store, cond: Conditions, plan: dict, lang: str, every: bo
         if s["weather"]["rain"] >= store.rain_mm and p["rain"] == "bad":
             out.append(pick((f"{josa(n, '은', '는')} 비를 맞는 야외이니 우산이나 비옷을 챙기세요.", f"{n} is outdoors, so bring an umbrella or a raincoat.", f"{n}在户外，请带好雨伞或雨衣。"), lang))
     return out
+
+
+def uneven_lines(store: Store, cond: Conditions, plan: dict, lang: str) -> list[str]:
+    """걷기 불편하다고 했는데 걷기 힘든 구간이 있는 곳을 새로 넣었으면, 길이 어떤지 자료에 적힌 대로 알린다."""
+    if not cond.easy_walk:
+        return []
+    rows = [store.places[s["id"]] for s in plan["stops"] if s["kind"] == "place" and s["status"] == "todo" and _new(s)]
+    return [pick((f"{p['name']['ko']}에는 걷기 힘든 구간이 조금 있습니다. ", f"{p['name']['en']} has a few harder stretches. ", f"{p['name']['zh']}有少量不好走的路段。"), lang) + p["walking_note"][lang] for p in rows if p["walking"] == "some"][:2]
 
 
 # 챙길 것 ----------------------------------------------------------------------

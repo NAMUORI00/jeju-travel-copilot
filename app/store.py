@@ -165,6 +165,8 @@ class Store:
     def of_kind(self, kind: str) -> list[str]:
         """rules.KIND의 이름에 드는 장소. 장소의 종류가 같거나, 그 취향에 맞는 곳이다."""
         taste = {"heritage": "history"}.get(kind, kind)
+        if kind == "cafe":  # 다른 볼거리 곁에 카페가 있을 뿐인 곳은 뺀다. 차나 커피가 첫째인 곳만 카페라고 부른다
+            return [i for i, p in self.places.items() if p["interests"][0] == "cafe"]
         group = {kind, "coast"} if kind == "beach" else {kind}  # 해변을 말하면 바닷가도 된다
         exact = [i for i, p in self.places.items() if p["category"] in group]
         return exact if exact and kind != "heritage" else [i for i, p in self.places.items() if p["category"] == kind or taste in p["interests"]]

@@ -39,7 +39,7 @@ def test_first_screen(web):
     assert len(d["places"]) >= 50 and web.get("/api/runtime").json()["ready"] is False
     assert {p["id"] for p in d["places"]} <= d["photos"].keys()  # 관광지마다 사진이 있다
     assert all(p["address_ko"] for p in d["places"])  # 택시 기사에게 보일 한국어 주소
-    assert all({"author", "license", "license_url", "page"} <= p.keys() for p in d["photos"].values())
+    assert all({"author", "license", "license_url", "page"} <= p.keys() and len(p["size"]) == 2 for p in d["photos"].values())
 
 
 def test_page_files_are_checked_every_time(web):
@@ -159,19 +159,24 @@ def test_photo_files(web, monkeypatch, tmp_path, store):
     assert (DATA / "photos.json").exists() and photo_file("x", {"small": "http://h/1.JPG", "large": "http://h/2.png"}, "small") == "x-small.jpg"
 
 
-def test_the_sample_is_what_the_first_example_gives(web):
+def test_samples_are_what_the_examples_give(web):
     for lang in ("ko", "en", "zh"):
-        sample = web.get(f"/api/sample?lang={lang}").json()
-        text = web.get("/api/bootstrap").json()["examples"][lang][0][1]
-        ev = events(web.post("/api/chat", json={"session": f"sample-{lang}", "message": text, "lang": lang}))
-        plan = next(d["plan"] for n, d in ev if n == "plan")
-        assert [(s["id"], s["start"], s["end"]) for s in sample["stops"]] == [(s["id"], s["start"], s["end"]) for s in plan["stops"]]
+        samples = web.get(f"/api/sample?lang={lang}").json()
+        rows = web.app.state.agent.store.examples[lang]
+        assert len(samples) == len(rows) == 3
+        for i, (sample, (_, text, *_)) in enumerate(zip(samples, rows)):
+            ev = events(web.post("/api/chat", json={"session": f"sample-{lang}-{i}", "message": text, "lang": lang}))
+            plan = next(d["plan"] for n, d in ev if n == "plan")
+            assert [(s["id"], s["start"], s["end"]) for s in sample["stops"]] == [(s["id"], s["start"], s["end"]) for s in plan["stops"]]
 
 
 def test_starting_over(web):
     first = web.post("/api/reset", json={"session": "clock-0001", "lang": "ko"}).json()
     assert first["now"] == first["start"] == 760 and first["sky"]["from"] == "none"
-    assert web.get("/api/state?session=clock-0001").json()["plan"] is None
+    assert web.get("/api/state?session=clock-0001").status_code == 404  # 다시 부탁할 때까지는 아무것도 두지 않는다
+    web.post("/api/chat", json={"session": "clock-0001", "message": "동쪽에서 6시까지", "lang": "ko"})
+    web.post("/api/reset", json={"session": "clock-0001", "lang": "ko"})
+    assert web.get("/api/state?session=clock-0001").status_code == 404
 
 
 def test_the_evening_plans_tomorrow(web, monkeypatch):
@@ -200,6 +205,7 @@ def test_every_answer_has_safe_headers(web):
         head = web.get(path).headers
         assert head["x-content-type-options"] == "nosniff" and "frame-ancestors 'none'" in head["content-security-policy"]
     assert web.post("/api/chat", content="x" * 30000).status_code == 413
+    assert web.post("/api/chat", content=iter([b"x" * 30000])).status_code == 411
 
 
 KEYS = """

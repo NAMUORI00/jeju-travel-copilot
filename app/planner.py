@@ -48,6 +48,7 @@ class Option:
     tags: frozenset[str] = frozenset()
     show: tuple[int, int] | None = None  # (몇 분마다 시작하는지, 몇 분 먼저 들어가는지). 정각에 상영이나 해설이 있는 곳
     want: int = 0  # 머물고 싶다고 한 시간. 0이면 말하지 않았다
+    second: int = 0  # 갈 수는 있지만 다른 데가 있으면 권하지 않을 곳. 클수록 더 뒤로 미룬다
 
     @property
     def node(self) -> str:
@@ -275,7 +276,7 @@ def alternates(pb: Problem, stops: list[Stop], limit: int = 3) -> dict[str, list
                 trial = simulate(pb, base[:i] + [(o, dur)] + base[i + 1 :])
                 if trial and affordable(pb, trial):
                     extra = sum(s.leg for s in trial) - sum(s.leg for s in stops)
-                    rows.append((o.value * 100 - max(0, extra), {"id": node, "start": trial[i].start, "end": trial[i].end, "from_here": trial[i].leg, "cost": o.cost}))
+                    rows.append((o.value * 100 - max(0, extra) - 1000 * o.second, {"id": node, "start": trial[i].start, "end": trial[i].end, "from_here": trial[i].leg, "cost": o.cost}))
                     break
         out[cur.opt.node] = [r for _, r in sorted(rows, key=lambda x: -x[0])[:limit]]
     return out

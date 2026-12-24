@@ -45,6 +45,7 @@ class Conditions(BaseModel):
     dinner: Literal["auto", "yes", "no"] = "auto"
     food: list[str] = Field(default_factory=list)
     food_at: dict[str, list[str]] = Field(default_factory=dict)  # 끼니를 밝혀 말한 음식. {"lunch": ["pork"]}
+    black_pork: list[str] = Field(default_factory=list)  # 돼지고기 가운데서도 흑돼지라고 말한 끼니. 돈가스나 고기국수로는 답이 되지 않는다
     food_avoid: list[str] = Field(default_factory=list)
     meal_at: dict[str, int] = Field(default_factory=dict)  # 먹고 싶다고 한 시각. {"dinner": 1140}
     seat: dict[str, str] = Field(default_factory=dict)  # 꼭 갈 음식점을 넣을 끼니. {"r-dongmun-noodle": "dinner"}

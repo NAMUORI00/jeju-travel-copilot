@@ -2,6 +2,7 @@
  "jeju-national-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/19/4110119_image2_1.jpeg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/19/4110119_image2_1.jpeg",
+  "size": [940, 705],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -18,6 +19,7 @@
  "jeju-folklore-natural-history-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/26/4110126_image2_1.jpeg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/26/4110126_image2_1.jpeg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -34,6 +36,7 @@
  "jeju-mokgwana": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Jejumok-Gwana_Manggyeongru.JPG/500px-Jejumok-Gwana_Manggyeongru.JPG",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Jejumok-Gwana_Manggyeongru.JPG/960px-Jejumok-Gwana_Manggyeongru.JPG",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Jejumok-Gwana_Manggyeongru.JPG",
   "author": "Abasaa",
   "license": "Public domain",
@@ -42,6 +45,7 @@
  "dongmun-traditional-market": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Jeju_Dongmun_Traditional_Market_01.jpg/500px-Jeju_Dongmun_Traditional_Market_01.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Jeju_Dongmun_Traditional_Market_01.jpg/960px-Jeju_Dongmun_Traditional_Market_01.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Jeju_Dongmun_Traditional_Market_01.jpg",
   "author": "Grapesurgeon",
   "license": "CC BY-SA 4.0",
@@ -50,6 +54,7 @@
  "yongduam-rock": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/KOCIS_Jeju_Island_%285982738771%29.jpg/500px-KOCIS_Jeju_Island_%285982738771%29.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/KOCIS_Jeju_Island_%285982738771%29.jpg/960px-KOCIS_Jeju_Island_%285982738771%29.jpg",
+  "size": [960, 981],
   "page": "https://commons.wikimedia.org/wiki/File:KOCIS_Jeju_Island_(5982738771).jpg",
   "author": "Korea.net / Korean Culture and Information Service",
   "license": "CC BY-SA 2.0",
@@ -58,6 +63,7 @@
  "iho-tewoo-beach": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Iho_Tewoo_Beach_03.jpg/500px-Iho_Tewoo_Beach_03.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Iho_Tewoo_Beach_03.jpg/960px-Iho_Tewoo_Beach_03.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Iho_Tewoo_Beach_03.jpg",
   "author": "Grapesurgeon",
   "license": "CC BY-SA 4.0",
@@ -66,6 +72,7 @@
  "jeju-43-peace-park": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/81/4094981_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/81/4094981_image2_1.jpg",
+  "size": [940, 705],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -82,6 +89,7 @@
  "halla-arboretum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/97/3541997_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/97/3541997_image2_1.jpg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -98,6 +106,7 @@
  "nexon-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/08/4129908_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/08/4129908_image2_1.jpg",
+  "size": [940, 705],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -114,6 +123,7 @@
  "arario-museum-tapdong-cinema": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/17/2931917_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/17/2931917_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -131,6 +141,7 @@
  "nohyung-supermarket": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/79/3350679_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/79/3350679_image2_1.jpg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -148,6 +159,7 @@
  "jeju-museum-of-art": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/20/4098420_image2_1.JPG",
   "large": "https://tong.visitkorea.or.kr/cms/resource/20/4098420_image2_1.JPG",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -164,6 +176,7 @@
  "jeolmul-natural-recreation-forest": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/60/4138060_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/60/4138060_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -180,6 +193,7 @@
  "seongsan-ilchulbong": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/Jeju_-_Seongsan_Ilchulbong_2.JPG/500px-Jeju_-_Seongsan_Ilchulbong_2.JPG",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/Jeju_-_Seongsan_Ilchulbong_2.JPG/960px-Jeju_-_Seongsan_Ilchulbong_2.JPG",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Jeju_-_Seongsan_Ilchulbong_2.JPG",
   "author": "J. Patrick Fischer",
   "license": "CC BY-SA 3.0",
@@ -188,6 +202,7 @@
  "aqua-planet-jeju": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/07/4120607_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/07/4120607_image2_1.jpg",
+  "size": [470, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -204,6 +219,7 @@
  "seopjikoji": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/58/4109158_image2_1.JPG",
   "large": "https://tong.visitkorea.or.kr/cms/resource/58/4109158_image2_1.JPG",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -220,6 +236,7 @@
  "yumin-art-nouveau-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/10/3548710_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/10/3548710_image2_1.jpg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -236,6 +253,7 @@
  "udo-island": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Udo%2C_Jeju_Province%2C_South_Korea_06.jpg/500px-Udo%2C_Jeju_Province%2C_South_Korea_06.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Udo%2C_Jeju_Province%2C_South_Korea_06.jpg/960px-Udo%2C_Jeju_Province%2C_South_Korea_06.jpg",
+  "size": [960, 539],
   "page": "https://commons.wikimedia.org/wiki/File:Udo,_Jeju_Province,_South_Korea_06.jpg",
   "author": "제주영상문화산업진흥원",
   "license": {
@@ -248,6 +266,7 @@
  "bunker-des-lumieres": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/19/3548819_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/19/3548819_image2_1.jpg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -264,6 +283,7 @@
  "jeju-haenyeo-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/01/4145601_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/01/4145601_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -280,6 +300,7 @@
  "manjanggul-lava-tube": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Jeju-Manjanggul-1.jpg/500px-Jeju-Manjanggul-1.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Jeju-Manjanggul-1.jpg/960px-Jeju-Manjanggul-1.jpg",
+  "size": [960, 638],
   "page": "https://commons.wikimedia.org/wiki/File:Jeju-Manjanggul-1.jpg",
   "author": "Olga Lipunova",
   "license": "CC BY-SA 3.0",
@@ -288,6 +309,7 @@
  "bijarim-forest": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Bijarim_nutmeg_forest_jeju_korea_3.jpg/500px-Bijarim_nutmeg_forest_jeju_korea_3.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Bijarim_nutmeg_forest_jeju_korea_3.jpg/960px-Bijarim_nutmeg_forest_jeju_korea_3.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Bijarim_nutmeg_forest_jeju_korea_3.jpg",
   "author": "Sgroey",
   "license": "CC BY-SA 4.0",
@@ -296,6 +318,7 @@
  "woljeongri-beach": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Jeju_Island_20141127_50_%2815709033290%29.jpg/500px-Jeju_Island_20141127_50_%2815709033290%29.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Jeju_Island_20141127_50_%2815709033290%29.jpg/960px-Jeju_Island_20141127_50_%2815709033290%29.jpg",
+  "size": [960, 611],
   "page": "https://commons.wikimedia.org/wiki/File:Jeju_Island_20141127_50_(15709033290).jpg",
   "author": "Republic of Korea",
   "license": "CC BY-SA 2.0",
@@ -304,6 +327,7 @@
  "hamdeok-beach": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Hamdeok_Beach_May_2026_08.jpg/500px-Hamdeok_Beach_May_2026_08.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/aa/Hamdeok_Beach_May_2026_08.jpg/960px-Hamdeok_Beach_May_2026_08.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Hamdeok_Beach_May_2026_08.jpg",
   "author": "Grapesurgeon",
   "license": "CC BY-SA 4.0",
@@ -312,6 +336,7 @@
  "jeju-stone-park": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/94/4094994_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/94/4094994_image2_1.jpg",
+  "size": [940, 705],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -328,6 +353,7 @@
  "ecoland-theme-park": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Jeju_Ecoland_Logo.jpg/500px-Jeju_Ecoland_Logo.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Jeju_Ecoland_Logo.jpg/960px-Jeju_Ecoland_Logo.jpg",
+  "size": [960, 541],
   "page": "https://commons.wikimedia.org/wiki/File:Jeju_Ecoland_Logo.jpg",
   "author": "Christian Bolz",
   "license": "CC BY-SA 4.0",
@@ -336,6 +362,7 @@
  "snoopy-garden": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/83/3354383_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/83/3354383_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -353,6 +380,7 @@
  "jeju-folk-village": {
   "small": "https://tong.visitkorea.or.kr/cms2/website/27/1321627.jpg",
   "large": "https://tong.visitkorea.or.kr/cms2/website/27/1321627.jpg",
+  "size": [1279, 693],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -369,6 +397,7 @@
  "jeju-world-natural-heritage-center": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/71/4145671_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/71/4145671_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -385,6 +414,7 @@
  "cheonjiyeon-waterfall": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Cheonjiyeon_waterfall_jeju_korea_1.jpg/500px-Cheonjiyeon_waterfall_jeju_korea_1.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Cheonjiyeon_waterfall_jeju_korea_1.jpg/960px-Cheonjiyeon_waterfall_jeju_korea_1.jpg",
+  "size": [960, 1280],
   "page": "https://commons.wikimedia.org/wiki/File:Cheonjiyeon_waterfall_jeju_korea_1.jpg",
   "author": "Sgroey",
   "license": "CC BY-SA 4.0",
@@ -393,6 +423,7 @@
  "jeongbang-waterfall": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Jeongbang.jpg/500px-Jeongbang.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Jeongbang.jpg/960px-Jeongbang.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Jeongbang.jpg",
   "author": "Lcarrion88",
   "license": "CC BY-SA 4.0",
@@ -401,6 +432,7 @@
  "soesokkak": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/%EC%87%A0%EC%86%8C%EA%B9%8D_%282%29.jpg/500px-%EC%87%A0%EC%86%8C%EA%B9%8D_%282%29.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/%EC%87%A0%EC%86%8C%EA%B9%8D_%282%29.jpg/960px-%EC%87%A0%EC%86%8C%EA%B9%8D_%282%29.jpg",
+  "size": [960, 540],
   "page": "https://commons.wikimedia.org/wiki/File:%EC%87%A0%EC%86%8C%EA%B9%8D_(2).jpg",
   "author": "Jocelyndurrey",
   "license": "CC BY-SA 4.0",
@@ -409,6 +441,7 @@
  "seogwipo-maeil-olle-market": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Seogwipo_Maeil_Olle_Market_05.jpg/500px-Seogwipo_Maeil_Olle_Market_05.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5f/Seogwipo_Maeil_Olle_Market_05.jpg/960px-Seogwipo_Maeil_Olle_Market_05.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Seogwipo_Maeil_Olle_Market_05.jpg",
   "author": "Seefooddiet",
   "license": "CC BY-SA 4.0",
@@ -417,6 +450,7 @@
  "seogwipo-citrus-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/46/4113346_image2_1.JPG",
   "large": "https://tong.visitkorea.or.kr/cms/resource/46/4113346_image2_1.JPG",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -433,6 +467,7 @@
  "daepo-jusangjeolli-cliff": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/Daepo_Jusangjeolli_Cliff_01.jpg/500px-Daepo_Jusangjeolli_Cliff_01.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/56/Daepo_Jusangjeolli_Cliff_01.jpg/960px-Daepo_Jusangjeolli_Cliff_01.jpg",
+  "size": [960, 541],
   "page": "https://commons.wikimedia.org/wiki/File:Daepo_Jusangjeolli_Cliff_01.jpg",
   "author": "Bernard Gagnon",
   "license": "CC0",
@@ -441,6 +476,7 @@
  "yeomiji-botanic-garden": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Yeomiji.jpg/500px-Yeomiji.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Yeomiji.jpg/960px-Yeomiji.jpg",
+  "size": [960, 640],
   "page": "https://commons.wikimedia.org/wiki/File:Yeomiji.jpg",
   "author": "WSTAY.com",
   "license": "CC BY 3.0",
@@ -449,6 +485,7 @@
  "teddy-bear-museum-jeju": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/68/3548668_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/68/3548668_image2_1.jpg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -465,6 +502,7 @@
  "k-island-jeju": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/97/4131997_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/97/4131997_image2_1.jpg",
+  "size": [940, 705],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -482,6 +520,7 @@
  "cheonjeyeon-waterfall": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Cheonjeyeon_Waterfall%2C_Jeju_-_Cheonjeyeon2547.jpg/500px-Cheonjeyeon_Waterfall%2C_Jeju_-_Cheonjeyeon2547.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/Cheonjeyeon_Waterfall%2C_Jeju_-_Cheonjeyeon2547.jpg/960px-Cheonjeyeon_Waterfall%2C_Jeju_-_Cheonjeyeon2547.jpg",
+  "size": [960, 1280],
   "page": "https://commons.wikimedia.org/wiki/File:Cheonjeyeon_Waterfall,_Jeju_-_Cheonjeyeon2547.jpg",
   "author": "lumoplank",
   "license": "CC0",
@@ -490,6 +529,7 @@
  "seogwipo-healing-forest": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/78/4043678_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/78/4043678_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -506,6 +546,7 @@
  "hueree-natural-park": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/88/4066988_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/88/4066988_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -522,6 +563,7 @@
  "walart-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/93/3548093_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/93/3548093_image2_1.jpg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -538,6 +580,7 @@
  "keuneong-coast": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/30/3550530_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/30/3550530_image2_1.jpg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -554,6 +597,7 @@
  "hyeopjae-beach": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Hyeopjae_Beach_Scenery.jpg/500px-Hyeopjae_Beach_Scenery.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Hyeopjae_Beach_Scenery.jpg/960px-Hyeopjae_Beach_Scenery.jpg",
+  "size": [960, 638],
   "page": "https://commons.wikimedia.org/wiki/File:Hyeopjae_Beach_Scenery.jpg",
   "author": "Lcarrion88",
   "license": "CC BY-SA 4.0",
@@ -562,6 +606,7 @@
  "hallim-park": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Hallim_Park_24.jpg/500px-Hallim_Park_24.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/74/Hallim_Park_24.jpg/960px-Hallim_Park_24.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Hallim_Park_24.jpg",
   "author": "Grapesurgeon",
   "license": "CC BY-SA 4.0",
@@ -570,6 +615,7 @@
  "osulloc-tea-museum": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/O%27Sulloc_Tea_Museum%2C_Jeju_%28%EC%98%A4%EC%84%A4%EB%A1%9D_%EB%85%B9%EC%B0%A8%EB%B0%95%EB%AC%BC%EA%B4%80%2C_%EC%A0%9C%EC%A3%BC%29_-_panoramio.jpg/500px-O%27Sulloc_Tea_Museum%2C_Jeju_%28%EC%98%A4%EC%84%A4%EB%A1%9D_%EB%85%B9%EC%B0%A8%EB%B0%95%EB%AC%BC%EA%B4%80%2C_%EC%A0%9C%EC%A3%BC%29_-_panoramio.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/O%27Sulloc_Tea_Museum%2C_Jeju_%28%EC%98%A4%EC%84%A4%EB%A1%9D_%EB%85%B9%EC%B0%A8%EB%B0%95%EB%AC%BC%EA%B4%80%2C_%EC%A0%9C%EC%A3%BC%29_-_panoramio.jpg/960px-O%27Sulloc_Tea_Museum%2C_Jeju_%28%EC%98%A4%EC%84%A4%EB%A1%9D_%EB%85%B9%EC%B0%A8%EB%B0%95%EB%AC%BC%EA%B4%80%2C_%EC%A0%9C%EC%A3%BC%29_-_panoramio.jpg",
+  "size": [960, 492],
   "page": "https://commons.wikimedia.org/wiki/File:O%27Sulloc_Tea_Museum,_Jeju_(%EC%98%A4%EC%84%A4%EB%A1%9D_%EB%85%B9%EC%B0%A8%EB%B0%95%EB%AC%BC%EA%B4%80,_%EC%A0%9C%EC%A3%BC)_-_panoramio.jpg",
   "author": "골뱅이",
   "license": "CC BY-SA 3.0",
@@ -578,6 +624,7 @@
  "jeju-aerospace-museum": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Jeju_Aerospace_Museum_Aviation_Hall_20140606-02.JPG/500px-Jeju_Aerospace_Museum_Aviation_Hall_20140606-02.JPG",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Jeju_Aerospace_Museum_Aviation_Hall_20140606-02.JPG/960px-Jeju_Aerospace_Museum_Aviation_Hall_20140606-02.JPG",
+  "size": [960, 543],
   "page": "https://commons.wikimedia.org/wiki/File:Jeju_Aerospace_Museum_Aviation_Hall_20140606-02.JPG",
   "author": "Hunini",
   "license": "CC BY-SA 3.0",
@@ -586,6 +633,7 @@
  "arte-museum-jeju": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/59/3489659_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/59/3489659_image2_1.jpg",
+  "size": [940, 626],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -603,6 +651,7 @@
  "981-park-jeju": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/9.81%ED%8C%8C%ED%81%AC_%EC%A0%9C%EC%A3%BC_%EB%A0%88%EC%9D%B4%EC%8A%A4981_%EC%A3%BC%ED%96%89_%EC%A4%91.jpg/500px-9.81%ED%8C%8C%ED%81%AC_%EC%A0%9C%EC%A3%BC_%EB%A0%88%EC%9D%B4%EC%8A%A4981_%EC%A3%BC%ED%96%89_%EC%A4%91.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/9.81%ED%8C%8C%ED%81%AC_%EC%A0%9C%EC%A3%BC_%EB%A0%88%EC%9D%B4%EC%8A%A4981_%EC%A3%BC%ED%96%89_%EC%A4%91.jpg/960px-9.81%ED%8C%8C%ED%81%AC_%EC%A0%9C%EC%A3%BC_%EB%A0%88%EC%9D%B4%EC%8A%A4981_%EC%A3%BC%ED%96%89_%EC%A4%91.jpg",
+  "size": [960, 640],
   "page": "https://commons.wikimedia.org/wiki/File:9.81%ED%8C%8C%ED%81%AC_%EC%A0%9C%EC%A3%BC_%EB%A0%88%EC%9D%B4%EC%8A%A4981_%EC%A3%BC%ED%96%89_%EC%A4%91.jpg",
   "author": "Parksa9489",
   "license": "CC BY-SA 4.0",
@@ -611,6 +660,7 @@
  "saebyeol-oreum": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/%EC%83%88%EB%B3%84%EC%98%A4%EB%A6%84.jpg/500px-%EC%83%88%EB%B3%84%EC%98%A4%EB%A6%84.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8b/%EC%83%88%EB%B3%84%EC%98%A4%EB%A6%84.jpg/960px-%EC%83%88%EB%B3%84%EC%98%A4%EB%A6%84.jpg",
+  "size": [960, 640],
   "page": "https://commons.wikimedia.org/wiki/File:%EC%83%88%EB%B3%84%EC%98%A4%EB%A6%84.jpg",
   "author": "HiHoHo",
   "license": "CC BY-SA 3.0",
@@ -619,6 +669,7 @@
  "jeju-museum-of-contemporary-art": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/96/4088696_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/96/4088696_image2_1.jpg",
+  "size": [940, 705],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -635,6 +686,7 @@
  "hwansang-forest": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/41/4146441_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/41/4146441_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -651,6 +703,7 @@
  "yongmeori-coast": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Yongmeori_Coast.jpg/500px-Yongmeori_Coast.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Yongmeori_Coast.jpg/960px-Yongmeori_Coast.jpg",
+  "size": [960, 572],
   "page": "https://commons.wikimedia.org/wiki/File:Yongmeori_Coast.jpg",
   "author": "Bernard Gagnon",
   "license": "CC0",
@@ -659,6 +712,7 @@
  "camellia-hill": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/85/4064285_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/85/4064285_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -675,6 +729,7 @@
  "bonte-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/51/4146451_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/51/4146451_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -691,6 +746,7 @@
  "podo-museum": {
   "small": "https://tong.visitkorea.or.kr/cms/resource/79/4070579_image2_1.jpg",
   "large": "https://tong.visitkorea.or.kr/cms/resource/79/4070579_image2_1.jpg",
+  "size": [940, 627],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -707,6 +763,7 @@
  "handam-coastal-trail": {
   "small": "https://tong.visitkorea.or.kr/cms2/website/62/2728262.jpg",
   "large": "https://tong.visitkorea.or.kr/cms2/website/62/2728262.jpg",
+  "size": [1280, 853],
   "page": "https://www.data.go.kr/data/15101578/openapi.do",
   "author": {
    "ko": "한국관광공사",
@@ -723,6 +780,7 @@
  "r-jeju-ttukbaegi": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Jeonbok-juk.jpg/500px-Jeonbok-juk.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Jeonbok-juk.jpg/960px-Jeonbok-juk.jpg",
+  "size": [960, 640],
   "page": "https://commons.wikimedia.org/wiki/File:Jeonbok-juk.jpg",
   "author": "bryan...",
   "license": "CC BY-SA 2.0",
@@ -731,6 +789,7 @@
  "r-gasiabang-guksu": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/Gogi-guksu.jpg/500px-Gogi-guksu.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/Gogi-guksu.jpg/960px-Gogi-guksu.jpg",
+  "size": [960, 640],
   "page": "https://commons.wikimedia.org/wiki/File:Gogi-guksu.jpg",
   "author": "신동혁",
   "license": "CC0",
@@ -739,6 +798,7 @@
  "r-cheonghaewon": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Haemul-jeongol_1.jpg/500px-Haemul-jeongol_1.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Haemul-jeongol_1.jpg/960px-Haemul-jeongol_1.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Haemul-jeongol_1.jpg",
   "author": "lazy fri13th",
   "license": "CC BY 2.0",
@@ -747,6 +807,7 @@
  "r-doldam-kalguksu-sehwa": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg/500px-%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg/960px-%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
   "author": "Yujinbaek",
   "license": "CC BY-SA 4.0",
@@ -755,6 +816,7 @@
  "r-pyeonanhan-matjip": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/Galchi-jorim.jpg/500px-Galchi-jorim.jpg",
   "large": "https://upload.wikimedia.org/wikipedia/commons/c/c0/Galchi-jorim.jpg",
+  "size": [900, 600],
   "page": "https://commons.wikimedia.org/wiki/File:Galchi-jorim.jpg",
   "author": "세미짱",
   "license": "CC BY 4.0",
@@ -763,6 +825,7 @@
  "r-gopdeullak": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Meljeot.jpg/500px-Meljeot.jpg",
   "large": "https://upload.wikimedia.org/wikipedia/commons/9/99/Meljeot.jpg",
+  "size": [755, 503],
   "page": "https://commons.wikimedia.org/wiki/File:Meljeot.jpg",
   "author": "사람냄새",
   "license": "CC BY 2.0 kr",
@@ -771,6 +834,7 @@
  "r-gyorae-kalguksu": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/%EB%8B%AD%EC%B9%BC%EA%B5%AD%EC%88%98.jpg/500px-%EB%8B%AD%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/%EB%8B%AD%EC%B9%BC%EA%B5%AD%EC%88%98.jpg/960px-%EB%8B%AD%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:%EB%8B%AD%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
   "author": "Tmannya",
   "license": "CC BY-SA 3.0",
@@ -779,6 +843,7 @@
  "r-samdae-guksu": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Gogi-guksu_2024.jpg/500px-Gogi-guksu_2024.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Gogi-guksu_2024.jpg/960px-Gogi-guksu_2024.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Gogi-guksu_2024.jpg",
   "author": "Seefooddiet",
   "license": "CC BY-SA 4.0",
@@ -787,6 +852,7 @@
  "r-neulbom-heukdwaeji": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Samgyeopsal-gui_4.jpg/500px-Samgyeopsal-gui_4.jpg",
   "large": "https://upload.wikimedia.org/wikipedia/commons/7/78/Samgyeopsal-gui_4.jpg",
+  "size": [945, 629],
   "page": "https://commons.wikimedia.org/wiki/File:Samgyeopsal-gui_4.jpg",
   "author": "대경라이프",
   "license": "CC BY-SA 4.0",
@@ -795,6 +861,7 @@
  "r-myeongdoam-jeongsik": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Sanchae_Bibimbap_in_homemade_style.jpg/500px-Sanchae_Bibimbap_in_homemade_style.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Sanchae_Bibimbap_in_homemade_style.jpg/960px-Sanchae_Bibimbap_in_homemade_style.jpg",
+  "size": [960, 640],
   "page": "https://commons.wikimedia.org/wiki/File:Sanchae_Bibimbap_in_homemade_style.jpg",
   "author": "Real rism",
   "license": "CC0",
@@ -803,6 +870,7 @@
  "r-eunhuine-haejangguk": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Sogogi-gukbap_1.jpg/500px-Sogogi-gukbap_1.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/24/Sogogi-gukbap_1.jpg/960px-Sogogi-gukbap_1.jpg",
+  "size": [960, 960],
   "page": "https://commons.wikimedia.org/wiki/File:Sogogi-gukbap_1.jpg",
   "author": "chomjong",
   "license": "CC BY 2.0",
@@ -811,6 +879,7 @@
  "r-hyeopjae-suudong": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Pork_cutlet%28Tonkatsu%29_in_Wirye.jpg/500px-Pork_cutlet%28Tonkatsu%29_in_Wirye.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Pork_cutlet%28Tonkatsu%29_in_Wirye.jpg/960px-Pork_cutlet%28Tonkatsu%29_in_Wirye.jpg",
+  "size": [960, 1280],
   "page": "https://commons.wikimedia.org/wiki/File:Pork_cutlet(Tonkatsu)_in_Wirye.jpg",
   "author": "Gayeong2133",
   "license": "CC0",
@@ -819,6 +888,7 @@
  "r-jeju-sunmemil-makguksu": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Mak-guksu_1.jpg/500px-Mak-guksu_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Mak-guksu_1.jpg/960px-Mak-guksu_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Mak-guksu_1.jpg",
   "author": "lazy fri13th",
   "license": "CC BY 2.0",
@@ -827,6 +897,7 @@
  "r-jeju-oseong": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/Galchi-jorim_1.jpg/500px-Galchi-jorim_1.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/Galchi-jorim_1.jpg/960px-Galchi-jorim_1.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:Galchi-jorim_1.jpg",
   "author": "lazy fri13th",
   "license": "CC BY 2.0",
@@ -835,6 +906,7 @@
  "r-angkkeure-guksu": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/Gogi-guksu.jpg/500px-Gogi-guksu.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/Gogi-guksu.jpg/960px-Gogi-guksu.jpg",
+  "size": [960, 640],
   "page": "https://commons.wikimedia.org/wiki/File:Gogi-guksu.jpg",
   "author": "신동혁",
   "license": "CC0",
@@ -843,6 +915,7 @@
  "r-jinju-sikdang": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Korean_cuisine-Jeju_Island-Obunjagi_ttukbaegi-02.jpg/500px-Korean_cuisine-Jeju_Island-Obunjagi_ttukbaegi-02.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Korean_cuisine-Jeju_Island-Obunjagi_ttukbaegi-02.jpg/960px-Korean_cuisine-Jeju_Island-Obunjagi_ttukbaegi-02.jpg",
+  "size": [960, 638],
   "page": "https://commons.wikimedia.org/wiki/File:Korean_cuisine-Jeju_Island-Obunjagi_ttukbaegi-02.jpg",
   "author": "아침꿀물",
   "license": "CC BY-SA 3.0",
@@ -851,6 +924,7 @@
  "r-badanggil-seogwipo": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg/500px-%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
   "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg/960px-%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
+  "size": [960, 720],
   "page": "https://commons.wikimedia.org/wiki/File:%EB%B3%B4%EB%A7%90%EC%B9%BC%EA%B5%AD%EC%88%98.jpg",
   "author": "Yujinbaek",
   "license": "CC BY-SA 4.0",
@@ -859,6 +933,7 @@
  "r-kkamang-dwaeji-jungmun": {
   "small": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/99/Meljeot.jpg/500px-Meljeot.jpg",
   "large": "https://upload.wikimedia.org/wikipedia/commons/9/99/Meljeot.jpg",
+  "size": [755, 503],
   "page": "https://commons.wikimedia.org/wiki/File:Meljeot.jpg",
   "author": "사람냄새",
   "license": "CC BY 2.0 kr",

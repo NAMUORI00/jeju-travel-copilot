@@ -1,4 +1,4 @@
-/** 여행 조건. 알아들은 값과 짐작한 값을 이름표와 함께 한 줄로 보이고, 칸을 누르면 그 자리에서 고친다. */
+/** 여행 조건. 알아들은 말과 기본값을 칸마다 적고, 누르면 그 자리에서 고친다. */
 import { icon } from './icons.js';
 import { dialog, h, hhmm, popover, toMin } from './util.js';
 
@@ -18,7 +18,8 @@ const CELLS = [
   { key: 'people', of: ['adults', 'children'], some: true, edit: ['people'] },
   { key: 'weather', of: ['weather'], edit: ['weather'] },
   { key: 'interests', of: ['interests', 'avoid'], open: true, edit: ['interests', 'avoid'] },
-  { key: 'more', of: ['budget', 'pace', 'lunch', 'dinner', 'food', 'food_at', 'food_avoid', ...WAYS], open: true, edit: ['budget', 'pace', 'lunch', 'dinner', 'food', 'food_avoid', 'ways'] },
+  { key: 'budget', of: ['budget'], open: true, edit: ['budget'] },
+  { key: 'more', of: ['pace', 'lunch', 'dinner', 'food', 'food_at', 'food_avoid', ...WAYS], open: true, edit: ['pace', 'lunch', 'dinner', 'food', 'food_avoid', 'ways'] },
 ];
 
 const names = (app, list, dict) => app.t.list(list.map((x) => dict[x]));
@@ -60,14 +61,16 @@ function cellText(key, c, app) {
   switch (key) {
     case 'day': return t.dayShort(c.day);
     case 'time': return t.range(hhmm(c.start), hhmm(c.end));
-    case 'trip': return c.finish ? `${app.name(c.start_place)} → ${app.name(c.finish)}` : t.leave(app.name(c.start_place));
+    case 'trip': return !c.finish ? t.startAt(app.name(c.start_place)) : c.finish === c.start_place ? t.roundTrip(app.name(c.finish)) : t.fromTo(app.name(c.start_place), app.name(c.finish));
     case 'regions': return join((c.regions.length || !c.away.length) && valueText('regions', c, app), without('away'));
     case 'people': return partyText(c, app);
-    case 'interests': return join(c.interests.length && valueText('interests', c, app), without('avoid')) || t.unset;
+    case 'weather': return `${t.field.weather} ${c.sky.from === 'none' ? t.wxNone : t.wx[c.sky.id]}`;
+    case 'interests': return join(c.interests.length && valueText('interests', c, app), without('avoid')) || t.pickInterests;
+    case 'budget': return c.budget == null ? t.setBudget : `${t.field.budget} ${t.cash(c.budget)}`;
     case 'more': return join(
-      c.budget != null && `${t.field.budget} ${t.cash(c.budget)}`, c.said.includes('pace') && c.pace !== 'normal' && t.paceSaid[c.pace],
+      c.said.includes('pace') && c.pace !== 'normal' && t.paceSaid[c.pace],
       Object.values(c.food_at).some((v) => v.length) && valueText('food_at', c, app), !c.food_at.lunch?.length && t.mealSaid.lunch[c.lunch], !c.food_at.dinner?.length && t.mealSaid.dinner[c.dinner],
-      c.food.length && valueText('food', c, app), without('food_avoid'), ...WAYS.map((k) => c[k] && t.field[k])) || t.moreHint;
+      c.food.length && valueText('food', c, app), without('food_avoid'), ...WAYS.map((k) => c[k] && t.field[k])) || t.pickMore;
     default: return valueText(key, c, app);
   }
 }
@@ -77,21 +80,20 @@ export const patchText = (patch, app) => app.t.list(Object.keys(patch).map((k) =
 
 const isSaid = (cell, c) => (cell.sure ?? cell.of)[cell.some ? 'some' : 'every']((k) => c.said.includes(k));
 
-export function drawConditions(root, app) {
-  const { t, cond: c } = app;
-  const cells = CELLS.map((x) => {
-    const said = isSaid(x, c), changed = x.of.some((k) => app.changed.has(k));
-    const text = cellText(x.key, c, app), state = x.open ? ([t.unset, t.moreHint].includes(text) ? 'none' : 'said') : said ? 'said' : 'guess';
-    const tag = changed && app.turns.length > 1 ? t.changedTag : x.key === 'weather' && state === 'guess' ? '' : state === 'guess' ? t.guess : '';
-    return h('li', { class: x.key }, h('button', { type: 'button', class: `${state}${tag === t.changedTag ? ' changed' : ''}`, 'aria-haspopup': 'dialog', title: text, disabled: app.busy, onclick: (e) => openCell(e.currentTarget, x, app) },
-      h('span', null, t.field[x.key], tag && [' ', h('em', null, tag)]), h('b', null, text), icon('down', 18)));
+export function drawCells(app) {
+  const { t, cond: c } = app, order = ['day', 'time', 'people', 'regions', 'trip', 'weather', 'interests', 'budget', 'more'];
+  const cells = order.map((key) => CELLS.find((x) => x.key === key)).map((x) => {
+    const text = cellText(x.key, c, app), changed = app.turns.length > 1 && x.of.some((k) => app.changed.has(k));
+    const guess = !x.open && x.key !== 'weather' && !isSaid(x, c);
+    return h('li', null, h('button', { type: 'button', class: ['chip', guess && 'guess', changed && 'changed'].filter(Boolean).join(' '), 'aria-haspopup': 'dialog', 'aria-label': `${t.field[x.key]}${t.comma}${text}${guess ? `${t.comma}${t.guess}` : ''}`, onclick: (e) => openCell(e.currentTarget, x, app) }, h('span', null, text), icon('down', 16)));
   });
-  root.setAttribute('aria-label', t.understood);
-  root.replaceChildren(
-    h('p', { class: 'c-head' }, h('b', null, t.understood), h('span', null, t.pressToChange)), h('ul', null, cells),
-    h('button', { type: 'button', class: 'c-mob', disabled: app.busy, 'aria-haspopup': 'dialog', onclick: () => openAll(app) },
-      h('span', null, h('b', null, t.dayShort(c.day), ' ', t.range(hhmm(c.start), hhmm(c.end))), t.list([`${t.leave(app.name(c.start_place))}${c.said.includes('start_place') ? '' : t.guessed}`, ...['regions', 'people', 'weather'].map((k) => cellText(k, c, app))])), h('em', null, t.changeAll, icon('down', 18))));
+  return h('section', { class: 'cond', id: 'cond', 'aria-label': t.understood },
+    h('ul', null, h('li', { class: 'whole' }, h('button', { type: 'button', class: 'chip', 'aria-haspopup': 'dialog', onclick: () => openAll(app) }, t.changeAll)), cells),
+    cells.some((x) => x.querySelector('.guess')) ? h('p', { class: 'dim' }, t.guessKey) : '');
 }
+
+/** 다른 자리에서 조건 하나를 바로 고칠 때. */
+export const openCondition = (app, anchor, key) => openCell(anchor, CELLS.find((x) => x.key === key), app);
 
 // 고치는 창 ---------------------------------------------------------------
 
@@ -107,7 +109,7 @@ function hubRows(app, now) {
 }
 
 const time = (key) => (c, app) => {
-  const input = h('input', { type: 'time', step: 300, value: hhmm(Math.min(c[key], 1439)), required: true, 'aria-label': app.t.timeOf[key] });
+  const input = h('input', { type: 'time', step: 60, value: hhmm(Math.min(c[key], 1439)), required: true, 'aria-label': app.t.timeOf[key] });
   return { el: row(app.t.timeOf[key], input), read: () => (input.value ? { [key]: toMin(input.value) } : {}) };
 };
 const spot = (key, blank) => (c, app) => {
@@ -165,12 +167,30 @@ const EDIT = {
   },
 };
 
+/** 첫 화면의 예매 상자. 말로 적는 대신 칸을 골라서 짠다. 고른 값은 언어를 바꿔도 남는다. */
+export function booking(app) {
+  const { t, cond } = app, c = { ...cond, ...app.book };
+  const cell = (key, name, control, wide) => h('label', { class: wide ? 'wide' : null }, h('span', null, name), control);
+  const select = (key, rows, now) => h('select', { name: key }, rows.map(([v, name]) => h('option', { value: v, selected: String(v) === String(now ?? '') }, name)));
+  const count = (key, from) => select(key, Array.from({ length: 11 - from }, (_, i) => [i + from, t.people(i + from)]), c[key]);
+  const read = (form) => { const v = Object.fromEntries(new FormData(form)); return { ...(v.day && { day: v.day }), ...(v.start && { start: toMin(v.start) }), ...(v.end && { end: toMin(v.end) }), start_place: v.start_place, regions: v.regions ? [v.regions] : [], adults: Number(v.adults), children: Number(v.children) }; };
+  const form = h('form', { class: 'book', onsubmit: (e) => { e.preventDefault(); app.send({ patch: read(form) }); }, onchange: () => { app.book = read(form); } },
+    cell('start_place', t.field.start_place, select('start_place', hubRows(app, c.start_place), c.start_place), true),
+    cell('regions', t.field.regions, select('regions', [['', t.island], ...REGIONS.map((r) => [r, t.region[r]])], c.regions[0]), true),
+    cell('day', t.field.day, h('input', { type: 'date', name: 'day', value: c.day, min: c.today, required: true }), true),
+    cell('start', t.timeOf.start, h('input', { type: 'time', name: 'start', step: 60, value: hhmm(Math.min(c.start, 1439)), required: true })),
+    cell('end', t.timeOf.end, h('input', { type: 'time', name: 'end', step: 60, value: hhmm(Math.min(c.end, 1439)), required: true })),
+    cell('adults', t.field.adults, count('adults', 1)), cell('children', t.field.children, count('children', 0)),
+    h('button', { type: 'submit', class: 'btn main' }, t.first.go));
+  return h('section', { class: 'box booking' }, h('header', null, h('h2', null, t.first.pick), h('button', { type: 'button', class: 'link', 'aria-haspopup': 'dialog', onclick: () => openAll(app) }, t.moreToSet)), form);
+}
+
 const readAll = (parts) => Object.assign({}, ...parts.map((x) => x.read()));
 
 function openCell(anchor, cell, app) {
   const { t, cond } = app, parts = cell.edit.map((k) => EDIT[k](cond, app));
   const save = (e) => { e.preventDefault(); const patch = changedOnly(readAll(parts), cond); close(); if (Object.keys(patch).length) app.send({ patch }); };
-  const close = popover(anchor, t.field[cell.key], t.close, !cell.open && !isSaid(cell, cond) && h('p', { class: 'note' }, t.guessNote), h('form', { class: 'edit', onsubmit: save }, parts.map((x) => x.el), h('button', { type: 'submit', class: 'main' }, t.applyAgain)));
+  const close = popover(anchor, t.field[cell.key], t.close, !cell.open && !isSaid(cell, cond) && h('p', { class: 'note' }, t.guessNote), h('form', { class: 'edit', onsubmit: save }, parts.map((x) => x.el), h('button', { type: 'submit', class: 'btn main' }, t.applyAgain)));
 }
 
 const FIRST = ['day', 'start', 'start_place', 'end', 'finish', 'regions', 'people', 'weather', 'interests'];
@@ -178,14 +198,15 @@ const REST = ['avoid', 'budget', 'pace', 'lunch', 'dinner', 'food', 'food_avoid'
 
 /** 조건을 한자리에서 고른다. 글로 적기 어려운 사람이 첫 화면에서 쓰고, 좁은 화면에서는 고칠 때에도 쓴다. */
 export function openAll(app) {
-  const { t, cond } = app, make = (keys) => keys.map((k) => EDIT[k](cond, app)), main = make(FIRST), rest = make(REST);
+  const { t, cond } = app, planned = Boolean(app.plan) || app.turns.some((x) => x.plan || x.code), now = planned || app.turns.length ? cond : { ...cond, ...app.book };
+  const make = (keys) => keys.map((k) => EDIT[k](now, app)), main = make(FIRST), rest = make(REST);
   const save = (e) => {
     e.preventDefault();
     const picks = readAll(main), changed = changedOnly({ ...picks, ...readAll(rest) }, cond);
-    const patch = app.turns.length ? changed : { ...picks, ...changed }; // 첫 화면에서는 그대로 둔 값도 직접 고른 것으로 친다
+    const patch = planned ? changed : { ...picks, ...changed }; // 첫 화면에서는 그대로 둔 값도 직접 고른 것으로 친다
     box.close();
     if (Object.keys(patch).length) app.send({ patch });
   };
-  const box = dialog('all', app.turns.length ? t.changeAll : t.first.pick, t.close, h('form', { class: 'edit', onsubmit: save },
-    main.map((x) => x.el), h('details', null, h('summary', null, t.moreToSet), rest.map((x) => x.el)), h('button', { type: 'submit', class: 'main' }, app.turns.length ? t.applyAgain : t.first.go)));
+  const box = dialog('pick', planned ? t.changeAll : t.first.pick, t.close, h('form', { class: 'edit', onsubmit: save },
+    main.map((x) => x.el), h('details', null, h('summary', null, t.moreToSet), rest.map((x) => x.el)), h('button', { type: 'submit', class: 'btn main' }, planned ? t.applyAgain : t.first.go)));
 }

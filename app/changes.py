@@ -73,7 +73,7 @@ def tell(store: Store, a: Conditions, b: Conditions, plan: dict, p: Parsed, rev:
         if {"finish", "end"} & p.fields.keys() or p.extend:
             out.append(finish_line(store, plan, lang))
     elif not (said or out or keep):
-        out = unchanged_lines(a, b, lang)
+        out = unchanged_lines(a, b, p, lang)
     if crowd:
         out.append(cost_line(b, plan, lang))
     return out + keep + opened_lines(store, plan, lang)
@@ -123,7 +123,7 @@ def reason(store: Store, a: Conditions, b: Conditions, lang: str) -> tuple[str, 
         row, loose = (("시간이 늘어나서", "With the extra time,", "时间更充裕，") if b.end > a.end else ("시간이 줄어서", "With less time,", "时间变短，")), True
     elif a.start != b.start:
         row, loose = ("출발 시각에 맞춰", "To fit the new start time,", "按新的出发时间，"), True
-    elif (a.food, a.food_at, a.food_avoid) != (b.food, b.food_at, b.food_avoid):
+    elif (a.food, a.food_at, a.black_pork, a.food_avoid) != (b.food, b.food_at, b.black_pork, b.food_avoid):
         row = ("드시고 싶은 음식에 맞춰", "To match the food you want,", "按您想吃的菜，")
     elif a.start_place != b.start_place:
         row, loose = ("출발하는 곳에 맞춰", "To suit the new starting point,", "按新的出发地，"), True
@@ -218,7 +218,7 @@ def change_lines(store: Store, plan: dict, lang: str, why: str = "", loose: bool
     return out + rest
 
 
-def unchanged_lines(a: Conditions, b: Conditions, lang: str) -> list[str]:
+def unchanged_lines(a: Conditions, b: Conditions, p: Parsed, lang: str) -> list[str]:
     """조건은 바뀌었지만 일정은 그대로일 때. 들은 것을 받아들였다는 말과 함께 한다."""
     if b.end > a.end:
         row = ("늘어난 시간에 더 넣을 만한 곳이 없어 일정은 그대로 두었습니다.", "I found nothing that fits the extra time, so the itinerary stays the same.", "增加的时间里没有合适的地方可以安排，行程保持不变。")
@@ -228,6 +228,8 @@ def unchanged_lines(a: Conditions, b: Conditions, lang: str) -> list[str]:
         row = ("예산 제한을 없앴습니다. 일정은 바꿀 곳이 없어 그대로 두었습니다.", "I removed the budget limit. Nothing in the itinerary needed to change.", "已取消预算限制，行程无需调整。")
     elif b.pace == "packed" != a.pace:
         row = ("시간 안에 더 넣을 만한 곳이 없어 일정은 그대로 두었습니다.", "Nothing more fits into the time you have, so the itinerary stays the same.", "时间内没有更多合适的地方可以安排，行程保持不变。")
+    elif p.fields.get("pace") == "relaxed":
+        row = ("지금도 여유 있는 일정이라 바꾸지 않았습니다. 빼고 싶은 곳을 말씀해 주세요.", "The itinerary is already unhurried, so I left it as it is. Tell me if there is a stop you would like to drop.", "当前行程本来就比较宽松，因此没有改动。想去掉哪一站，请告诉我。")
     else:
         row = ("이 조건에서도 지금 일정 그대로 다닐 수 있어 바꾸지 않았습니다.", "The current itinerary still works under these conditions, so I left it as it is.", "在这个条件下当前行程仍然可行，因此没有改动。")
     return [pick(row, lang)]
@@ -403,6 +405,11 @@ def _no_meal(cond: Conditions, plan: dict, x: dict, lang: str) -> str:
     return pick((f"{why} {meal} 식사는 넣지 못했습니다.", f"There is no {meal} in the plan because {why}.", f"{why}，因此没有安排{meal}。"), lang)
 
 
+def no_food_line(wish: list[str], lang: str) -> str:
+    food = listing((pick(FOOD[f], lang) for f in wish), lang)
+    return pick((f"이 날짜와 지역에 맞는 {food} 음식점은 찾지 못했습니다.", f"I found no restaurant serving {food} for this day and area.", f"在这个日期和区域没有找到供应{food}的餐厅。"), lang)
+
+
 def _other_food(store: Store, cond: Conditions, plan: dict, lang: str, before: dict | None, again: bool) -> list[str]:
     """끼니는 넣었지만 드시고 싶다고 한 음식이 아닐 때."""
     old, out = {s["id"] for s in before["stops"]} if before else set(), []
@@ -442,9 +449,17 @@ def note_lines(store: Store, cond: Conditions, p: Parsed, before: dict | None, p
         n = cond.adults + cond.children
         say(f"한 사람 몫으로 말씀하신 금액에 {n}명을 곱해 전체 예산을 {cond.budget:,}원으로 잡았습니다.", f"I multiplied the amount per person by {n} and set the total budget to {cond.budget:,} won.", f"按每人金额乘以{n}人，总预算定为{cond.budget:,}韩元。")
 
-    if any(x.startswith("kind:") for x in p.notes):
-        say("그런 곳은 더 찾지 못했습니다. 지금 일정은 그대로 두었습니다.", "I could not find any more places like that, so the itinerary stays as it is.", "没有找到更多这样的地方，行程保持不变。")
+    if kind := next((x[5:] for x in p.notes if x.startswith("kind:")), None):
+        kind, *lost = kind.split()
+        if kind in store.places:  # 있기는 한데 넣으면 다른 곳을 빼야 한다
+            n, out_of = store.name(kind, lang), _names(store, lost, lang)
+            say(f"{josa(n, '을', '를')} 넣으려면 {josa(out_of, '을', '를')} 빼야 해서 지금 일정은 그대로 두었습니다. 그래도 가고 싶으시면 '{n} 넣어 줘'라고 말씀해 주세요.", f"Adding {n} would push out {out_of}, so I left the itinerary as it is. Say \"add {n}\" if you still want to go.", f"加上{n}就得去掉{out_of}，因此行程保持不变。仍想去的话，请说“加上{n}”。")
+        else:
+            say("지금 조건에 맞는 그런 곳은 더 찾지 못했습니다. 일정은 그대로 두었습니다.", "I could not find another place like that for these conditions, so the itinerary stays as it is.", "没有找到更多符合当前条件的这类地方，行程保持不变。")
 
+    if "early" in p.notes and plan:
+        t, by = hhmm(plan["finish"]["t"]), hhmm((plan["finish"]["t"] - 1) // 60 * 60 - 60)
+        say(f"지금 일정은 {t}에 끝납니다. 몇 시까지 둘러보실지 '{by}까지'처럼 말씀해 주시면 그에 맞춰 줄이겠습니다.", f"The itinerary now ends at {t}. Tell me what time you want to finish, such as \"until {by}\", and I will shorten it.", f"当前行程{t}结束。请告诉我想玩到几点，例如“到{by}”，我会相应缩短行程。")
     had, has = ({s["id"] for s in x["stops"]} if x else set() for x in (before, plan))
     been = [i for i in p.been if i not in has]
     if been:

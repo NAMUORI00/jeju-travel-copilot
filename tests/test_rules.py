@@ -29,6 +29,10 @@ def read(store):
     ("엄마랑 둘이 왔어요", 2, None),
     ("저까지 넷이서 가요", 4, None),
     ("어른 둘에 아이 하나", 2, 1),
+    ("两个大人带一个5岁孩子", 2, 1),
+    ("带两个5岁孩子", None, 2),
+    ("한 시간 30분 더 놀래", None, None),
+    ("30 분 더 있고 싶어", None, None),
 ])
 def test_people(read, text, adults, children):
     f = read(text).fields

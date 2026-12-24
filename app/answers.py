@@ -24,25 +24,54 @@ ASPECT = {  # 물어본 것
     "stay": r"얼마나\s*(?:걸|머|있|봐)|몇\s*(?:시간|분)|소요|how long|多久|多长时间|几个小时",
     "fee": r"얼마(?!나)|요금|입장료|가격|비용|무료|공짜|돈\s*(?:내|드|받)|how much|\bfees?\b|price|\bcosts?\b|ticket|admission|\bfree\b|\bpay\b|门票|多少钱|价格|免费|费用|收费",
     "hours": r"몇\s*시|언제|운영|영업|마감|(?:문|몇\s*시에)\s*(?:을\s*)?(?:열|닫)|쉬는|휴무|휴관|열려|\bopen|\bclos|hours|what time|\bwhen\b|几点|开门|关门|营业|开放|休息|闭馆",
-    "stroller": r"유모차|휠체어|stroller|pram|wheelchair|婴儿车|轮椅",
+    "stroller": r"유모차|stroller|pram|婴儿车",
     "walking": r"무릎|다리가|계단|경사|가파|비탈|걷기|많이\s*걸|거동|knee|\bsteps\b|stairs|steep|\bwalk|膝盖|腿脚|台阶|楼梯|陡|走路|好走",
     "kids": r"아이|애들|애기|아기|어린이|유아|\bkids?\b|child|toddler|baby|孩|宝宝|儿童",
 }
 FACILITY = {  # 물음과 자료의 글에서 함께 찾는 말과 그 이름
-    "parking": (r"주차|\bparking\b|\bcar park\b|\bpark (?:the|my|our|a) car\b|停车", ("주차", "parking", "停车")),
+    "stroller_rental": (r"(?:유모차|유아차)[^.!?]{0,12}(?:빌[리릴려]|대여|렌트|가격|요금|얼마)|(?:빌[리릴려]|대여)[^.!?]{0,8}(?:유모차|유아차)|\b(?:rent|borrow|hire|rental)\b[^.!?]{0,20}\b(?:strollers?|prams?|pushchairs?)|\b(?:strollers?|prams?|pushchairs?)\b[^.!?]{0,16}\b(?:rent(?:al)?s?|borrow|hire|available)\b|[租借][^，。]{0,4}(?:婴儿车|推车)|婴儿车[^，。]{0,4}[租借]", ("유모차 대여", "stroller rental", "婴儿车租借")),
+    "parking": (r"주차|(?<![가-힣])차\s*(?:를|는|은)?\s*(?:어디(?:에|다|에다)?\s*)?(?:세우|세워|세울|대(?=[?\s]|야|요|$)|댈)|\bwhere (?:can|do|should) (?:we|i) (?:leave|put) (?:the|our|my) car\b|车[^，。]{0,3}停|\bparking\b|\bcar park\b|\bpark (?:the|my|our|a) car\b|\b(?:we|i|you|to) park\b|停车", ("주차", "parking", "停车")),
     "toilet": (r"화장실|\b(?:toilets?|restrooms?|bathrooms?)\b|洗手间|厕所|卫生间", ("화장실", "restroom", "洗手间")),
-    "booking": (r"예약|예매|\bbook(?:ed|ing)?\b|\breserv\w+|预约|预订|订票", ("예약", "booking", "预约")),
+    "booking": (r"예약|예매|(?:표|티켓|입장권)[^.!?]{0,6}미리|미리\s*(?:표|티켓|입장권|사|끊)|\b(?:tickets?|buy|pay)\b[^.!?]{0,20}\b(?:in advance|beforehand|ahead of time)\b|(?:提前|事先|先)[^，。]{0,2}(?:买|购|订)|\bbook(?:ed|ing)?\b|\breserv\w+|预约|预订|订票", ("예약", "booking", "预约")),
     "pets": (r"반려|강아지|애견|고양이|\b(?:pets?|dogs?)\b|宠物|狗", ("반려동물", "pet", "宠物")),
     "boat": (r"배편|(?<![가-힣])배\s*(?:시간|표|가\s|는\s|를\s|몇|언제|타)|(?:마지막|첫)\s*배(?![가-힣])|여객선|\b(?:ferr(?:y|ies)|boats?)\b|渡轮|船", ("배편", "ferry", "渡轮")),
     "cafe": (r"카페|찻집|매점|\bcaf[eé]s?\b|咖啡", ("카페", "cafe", "咖啡馆")),
-    "photo": (r"사진|촬영|\bphotos?\b|\bpictures?\b|拍照|摄影", ("사진 촬영", "photography", "拍照")),
+    "photo": (r"사진(?!전)|촬영|\bphotos?\b|\bpictures?\b|拍照|摄影(?!展)", ("사진 촬영", "photography", "拍照")),
     "locker": (r"짐|물품\s*보관|보관함|\b(?:lockers?|luggage)\b|行李|寄存", ("짐 보관", "luggage storage", "行李寄存")),
     "wifi": (r"와이파이|\bwi-?fi\b|无线网", ("와이파이", "Wi-Fi", "无线网络")),
+    "wheelchair": (r"휠체어|\bwheel ?chairs?\b|轮椅", ("휠체어 이용", "wheelchair access", "轮椅通行")),
+    "card": (r"(?:신용|체크)\s*카드|카드\s*(?:로|도|는)?\s*(?:결제|계산|돼|되|받|가능)|알리페이|위챗\s*페이|\b(?:credit|debit) cards?\b|\b(?:accept|take|pay (?:by|with)) (?:a )?cards?\b|\b(?:alipay|wechat pay)\b|信用卡|银行卡|刷卡|支付宝|微信(?:支付|付款)|银联", ("카드 결제", "card payment", "刷卡和移动支付")),
+    "halal": (r"할랄|\bhalal\b|清真", ("할랄 음식", "halal food", "清真餐饮")),
+    "language": (  # 거기서 외국어가 통하는지. '영어 할 줄 알아?'처럼 이 서비스에 묻는 말은 넣지 않는다
+        r"(?:영어|중국어|일본어|외국어)\s*(?:로\s*(?:된|적힌|쓰인)\s*)?(?:메뉴|안내|가이드|해설|설명|직원)|(?:직원|식당|음식점|가게|박물관|미술관)[^.!?]{0,14}(?:영어|중국어|일본어|외국어)|\b(?:english|chinese|japanese)[- ](?:menus?|signs?|guides?|audio|speaking|speakers?)\b|\b(?:staff|they|anyone|someone|people|restaurants?|waiters?)\b[^.!?]{0,16}\bspeak \w+|\bmenus? in (?:english|chinese|japanese)\b"
+        r"|(?:中文|英文|英语|日语|日文|汉语)(?:菜单|服务|导游|讲解|说明|解说|语音)|(?:餐[厅馆]|饭店|店[员家里]|服务员|工作人员|员工|老板|当地人|有人|他们|她们|那[里儿边])[^，。！？]{0,6}(?:会|能|懂|可以)(?:不(?:会|能|懂))?(?:说|讲|听)?(?:中文|英文|英语|汉语|普通话)", ("외국어 안내", "foreign-language service", "外语服务"),
+    ),
 }
+ALWAYS_HERE = ("parking", "toilet", "locker", "wifi", "stroller_rental")  # 어디인지 물어도 지금 들르는 곳을 두고 하는 말
+ANYWHERE = ("card", "halal", "language")  # 곳마다 적힌 자료가 없어 한마디로 답하는 것
+SEEK = r"추천|갈\s*만한|볼\s*만한|놀\s*만한|좋은\s*(?:곳|데)|어디|\bwhere\b|recommend|suggest|things to|\b(?:places?|spots?)\b|哪里|哪儿|哪些|推荐|好去处"  # 들르는 곳이 아니라 새로 갈 곳을 찾는 물음
+SEEK_NEW = r"추천|갈\s*만한|볼\s*만한|놀\s*만한|좋은\s*(?:곳|데)|recommend|suggest|things to|推荐|好去处"  # '예약이 필요한 곳은 어디야?'는 들르는 곳 가운데 어디냐는 말이다
+SEEK_EATERY = r"(?:식당|음식점|밥집|맛집)[^.!?]{0,6}(?:추천|알려|찾아)|(?:식당|음식점|밥집|맛집)\s*(?:은|이|도|좀)?\s*(?:있|없|어디)|\b(?:recommend|suggest|find|any|is there an?|are there)\b[^.!?]{0,20}\b(?:restaurants?|places? to eat)\b|\b(?:which|what) restaurants?\b|(?:推荐|有没有|哪[家些里])[^。]{0,10}(?:餐厅|餐馆|饭店)|(?:餐厅|餐馆|饭店)[^，。]{0,2}(?:推荐|有吗)"  # 일정에 있는 음식점이 아니라 새로 갈 음식점을 찾는 말
+EATERY = r"식당|음식점|밥집|\b(?:the|our|that|this) restaurants?\b|餐厅|餐馆|饭店"  # 일정에 있는 음식점을 이름 없이 부르는 말
+NO_ANSWER = (  # 모델이 답을 찾지 못했다는 말. 말마다 다르게 쓰니 정해 둔 한 문장으로 바꾼다
+    r"(?:자료|정보|내용)(?:에|에는|에서는?|가|이|는|은|를|을|도)?\s*(?:나와\s*)?(?:없|있지\s*않|확인(?:되지|하지|할\s*수\s*없)|찾(?:지|을\s*수\s*없)|포함되(?:어\s*있)?지)|(?:자료|정보|내용)(?:만?으?로는?)\s*(?:알|답)[^.!?]{0,6}없"
+    r"|\b(?:do not|don't|does not|doesn't) (?:have|contain|include|provide|give) (?:(?:that|this|any|the|such|enough|specific|detailed) ){0,2}(?:information|details?)\b|\b(?:information|data|facts)\]? (?:does not|doesn't|do not|don't) (?:say|mention|specify|include|cover|contain)\b|\bno (?:specific )?(?:information|details?|mention)\b|\bnot (?:mentioned|specified|provided|available|included) in the (?:data|facts|information)\b"
+    r"|(?:资料|信息|事实)(?:中|里)?(?:并|暂)?(?:没有|未|无)(?:提[到及供]|说明|记载|包含|[^。！？]{0,14}(?:信息|资料|内容|说明))|(?:没有|暂无|未提供)(?:这方面|这个|该|相关|具体|任何)?的?(?:信息|资料)"
+)
+ASIDE = {  # 말은 나오지만 그것을 알려 주는 문장은 아닌 것. 주차장이 걸음의 시작일 뿐이거나 카페거리 옆 주차장 이야기다
+    "parking": r"주차장에서|(?:to and )?from the parking lot|(?:从|往返)停车场", "cafe": r"카페\s*거리|\bcaf[eé] street\b|咖啡街",
+}
+TELLS = {"photo": r"사진[^.!?]{0,8}(?:찍|촬영|자리)|촬영|\bphoto spots?\b|\bphotograph(?:y|ing)?\b(?! exhibition)|\bphotos? (?:are|is) allowed\b|\b(?:for|take|taking) (?:\w+ )?(?:photos?|pictures?)\b|拍照|拍摄"}  # 물을 때보다 좁게 찾는 말. 'The pictures move'는 사진 촬영 이야기가 아니다
+CAFE_NEAR = 30  # 차로 이만큼(분) 안에 있는 카페만 권한다
+HAS_CAFE = r"카페(?!\s*거리)|찻집"
+AT_STOPS = r"거기|거긴|그곳|들르는\s*(?:곳|데)|\bthere\s*[?.!]?\s*$|\bat (?:the|our|these|those) (?:stops?|places?)\b|那里|那儿"
 NOTES = ("tip", "caution", "status_note", "rain_note", "kids_note", "kids_care", "walking_note", "closed_note", "summary")  # 자료에서 문장이 든 칸
 RAIN_SAY = {"fine": ("비가 와도 볼 수 있습니다.", "works in the rain.", "下雨也能参观。"), "partial": ("비가 오면 일부만 보기 좋습니다.", "is only partly sheltered from the rain.", "下雨时只有一部分适合参观。"), "bad": ("비를 맞는 야외라 비가 오면 권하지 않습니다.", "is outdoors, so I would not suggest it in the rain.", "在户外，下雨时不建议去。")}
 STROLLER_SAY = {"ok": ("유모차로 다닐 수 있습니다.", "is fine with a stroller.", "可以推婴儿车。"), "partial": ("유모차로는 일부 구간만 다닐 수 있습니다.", "is only partly accessible with a stroller.", "婴儿车只能走部分路段。"), "no": ("유모차로 다니기 어렵습니다.", "is not suitable for a stroller.", "不方便推婴儿车。"), "unknown": ("유모차로 다닐 수 있는지 확인하지 못했습니다.", "has no confirmed stroller information.", "能否推婴儿车尚未确认。")}
 WALKING_SAY = {"easy": ("걷기 편한 곳입니다.", "is easy to walk around.", "路比较好走。"), "some": ("걷기 힘든 구간이 조금 있습니다.", "has a few harder stretches.", "有少量不好走的路段。"), "hard": ("걷기 힘든 곳이라 무릎이 불편하면 권하지 않습니다.", "is hard to walk around, so I would not suggest it for anyone with bad knees.", "不好走，膝盖不好的话不建议去。")}
+RENTAL_SAY = {"yes": ("유모차를 빌릴 수 있습니다.", "has strollers to borrow.", "可以借用婴儿车。"), "free": ("유모차를 무료로 빌릴 수 있습니다.", "has free strollers to borrow.", "可以免费借用婴儿车。"), "no": ("유모차를 빌려주지 않습니다.", "has no strollers to borrow.", "不提供婴儿车租借。")}
+RENTAL_FEE = ("빌리는 요금은 자료에 없습니다.", "The data does not say how much it costs.", "资料中没有租借费用。")
+NO_BOOKING = ("예약 없이 갈 수 있습니다.", "can be visited without booking.", "无需预约。")
 KIDS_SAY = [("어린아이에게는 맞지 않습니다.", "does not suit small children.", "不适合小孩。"), ("큰 아이라면 괜찮습니다.", "is fine for older children.", "适合大一点的孩子。"), ("아이와 함께 가기 좋습니다.", "is good for children.", "适合带孩子去。"), ("아이가 특히 좋아할 만합니다.", "is a favourite with children.", "孩子会特别喜欢。")]
 FREE_ASK = r"무료|공짜|할인|아이|애들|아기|어린이|경로|도민|\d+\s*(?:살|세|개월)|\bfree\b|child|kids?\b|senior|discount|免费|孩|儿童|老人|优惠"
 WHY_MISSING = r"왜\s*(?:없|빠|뺐|안\s*(?:넣|들어|가|보))|\bwhy (?:isn'?t|is(?: \S+){1,4} (?:not|missing)|did you (?:leave out|remove|drop|skip)|no\b|not\b)|为什么(?:没|不|去掉)|怎么没"
@@ -52,6 +81,102 @@ FIND = r"갈\s*만한|볼\s*만한|놀\s*만한|추천|어디|뭐\s*(?:하|있|�
 
 def unknown_line(lang: str) -> str:
     return pick(("안내 자료에 없는 내용입니다.", "I do not have that information.", "资料中没有这方面的信息。"), lang)
+
+
+def hotline(lang: str) -> str:
+    return pick(("관광통역안내 전화 1330에 물어보세요.", "You can ask the Korea Travel Hotline, 1330.", "可以拨打韩国旅游咨询热线1330询问。"), lang)
+
+
+def service(message: str) -> list[str]:
+    """주차나 카드 결제처럼 시설과 편의를 물은 말인가. 배편은 따로 답한다."""
+    return [k for k, (rx, _) in FACILITY.items() if k != "boat" and re.search(rx, message, re.I)][:2]
+
+
+def service_answer(store: Store, plan: dict | None, message: str, lang: str) -> tuple[list[str], list[str]]:
+    """이름을 대지 않고 시설이나 걷기 편한지를 물었을 때의 답과 그 답이 나온 곳. 일정이 있으면 지금 들르는 관광지를 두고 묻는 말로 본다."""
+    has = lambda rx: bool(re.search(rx, message, re.I))  # noqa: E731
+    asks = [k for k in service(message) if k != "cafe"] or [k for k in ("stroller", "walking") if has(ASPECT[k])][:1]
+    if anywhere := [k for k in asks if k in ANYWHERE]:
+        what = listing((pick(FACILITY[k][1], lang) for k in anywhere), lang)
+        return [pick((f"{what} 정보는 자료에 없습니다.", f"The data has no information on {what}.", f"资料中没有{what}方面的信息。"), lang), hotline(lang)], []
+    spots = [store.places[s["id"]] for s in plan["stops"] if s["kind"] == "place"] if plan else []
+    if not spots or not all(k in ALWAYS_HERE or not has({"photo": FIND, "booking": SEEK_NEW}.get(k, SEEK)) for k in asks):
+        return [], []
+    out, ids = [], []
+    for k in asks:
+        lines, found = _over_plan(spots, k, lang)
+        out, ids = out + lines, ids + found
+        if k == "stroller_rental" and has(ASPECT["fee"]) and any(p.get(k) == "yes" for p in spots):
+            out.append(pick(RENTAL_FEE, lang))
+    return out, list(dict.fromkeys(ids))
+
+
+def cafe_answer(store: Store, cond: Conditions, plan: dict | None, message: str, lang: str) -> tuple[list[str], list[str]]:
+    """일정이 있을 때 카페가 있느냐는 물음. 들르는 곳에 있으면 그곳을, 없으면 차로 가까운 곳을 댄다. 카페 이야기는 한국어 소개에 가장 많이 적혀 있어 어느 말로 물어도 그 글을 본다."""
+    if not plan or not re.search(FACILITY["cafe"][0], message, re.I):
+        return [], []
+    serves = lambda p: p["interests"][0] == "cafe" or bool(re.search(HAS_CAFE, " ".join([p["fee"]["note"]["ko"], p["detail_ko"], *(p[k]["ko"] for k in NOTES if p.get(k))])))  # noqa: E731
+    name = lambda i: store.name(i, lang)  # noqa: E731
+    stops = [s["id"] for s in plan["stops"] if s["kind"] == "place"]
+    if here := [i for i in stops if serves(store.places[i])]:
+        n = listing(map(name, here), lang)
+        return [pick((f"{n}에 카페가 있습니다.", f"There is a cafe at {n}.", f"{n}有咖啡馆。"), lang)], here
+    none = pick(("들르는 곳의 카페 정보는 자료에 없습니다.", "The data has no cafe information for the stops in this itinerary.", "资料中没有行程各站的咖啡馆信息。"), lang)
+    away = {i: min(store.minutes(s["id"], i) for s in plan["stops"]) for i, p in store.places.items() if i not in stops and p["status"] == "open" and serves(p) and not store.closed_reason(p, cond.day)}
+    near = sorted((i for i, m in away.items() if m <= CAFE_NEAR), key=lambda i: (away[i], i))[:3]
+    if not near or re.search(AT_STOPS, message, re.I):
+        return [none], []
+    n = listing((pick((f"{name(i)}({span(away[i], lang)})", f"{name(i)} ({span(away[i], lang)})", f"{name(i)}（{span(away[i], lang)}）"), lang) for i in near), lang)
+    return [none, pick((f"차로 가까운 곳 가운데 카페가 있는 곳은 {n}입니다.", f"Places with a cafe a short drive away: {n}.", f"开车不远、有咖啡馆的地方有{n}。"), lang)], near
+
+
+def eat_lines(store: Store, ids: list[str], lang: str) -> list[str]:
+    """먹고 싶은 음식을 내는 곳이 어디냐는 물음에. 메뉴와 값과 여는 시각을 자료에서 그대로 읽는다."""
+    out = []
+    for i in ids[:3]:
+        r = store.restaurants[i]
+        n, menu, a = r[lang], r["menu"][lang], won(r["adult"], lang)
+        out.append(pick((f"{n}의 대표 메뉴는 {menu}이고 1인 {a}입니다. {r['open']}부터 {r['close']}까지 엽니다.", f"{n} is known for {menu}, {a} per person, and is open from {r['open']} to {r['close']}.", f"{n}的招牌菜是{menu}，每人{a}，营业时间为{r['open']}至{r['close']}。"), lang))
+        out += [pick((f"주소는 {r['address_ko']}입니다.", f"The address is {r['address_ko']}.", f"地址是{r['address_ko']}。"), lang)] * (len(ids) == 1)
+    return out
+
+
+def eatery_facility_line(message: str, lang: str) -> str:
+    """음식점 자료에는 주차나 반려동물 칸이 없다."""
+    what = listing((pick(FACILITY[k][1], lang) for k in service(message)), lang)
+    return pick((f"음식점의 {what} 정보는 자료에 없으니 가기 전에 전화로 확인하세요.", f"The data has no {what} information for restaurants, so please call ahead.", f"资料中没有餐厅的{what}信息，去之前请先电话确认。"), lang)
+
+
+def _over_plan(spots: list[dict], ask: str, lang: str) -> tuple[list[str], list[str]]:
+    """들르는 곳마다 자료에 적힌 것 하나씩. 값이 같은 곳은 한 문장으로 묶고, 적힌 것이 없는 곳은 없다고 한 번만 밝힌다."""
+    alike: dict[tuple, list[dict]] = {}  # 칸에 값이 있는 것: 유모차, 걷기, 예약이 필요 없는 곳
+    out, ids = [], []
+    for p in spots:
+        if ask in ("stroller", "walking"):
+            alike.setdefault((STROLLER_SAY if ask == "stroller" else WALKING_SAY)[p[ask]], []).append(p)
+        elif ask == "stroller_rental":
+            if p.get(ask):
+                alike.setdefault(RENTAL_SAY[p[ask]], []).append(p)
+        elif ask == "booking" and p["reservation"] == "none":
+            alike.setdefault(NO_BOOKING, []).append(p)
+        elif said := _sentences(p, ask, lang):
+            n = p["name"][lang]
+            out.append(said[0] if n in said[0] else pick((f"{n}: {said[0]}", f"{n}: {said[0]}", f"{n}：{said[0]}"), lang))
+            ids.append(p["id"])
+    for row, ps in alike.items():
+        n, en = listing((p["name"][lang] for p in ps), lang), row[1]
+        if len(ps) > 1:
+            en = re.sub(r"^is ", "are ", re.sub(r"^has ", "have ", en)).replace("suggest it", "suggest them")
+        out.append(pick((f"{josa(n, '은', '는')} {row[0]}", f"{n} {en}", f"{n}{row[2]}"), lang))
+        ids += [p["id"] for p in ps]
+    if ask == "walking":
+        out += [p["walking_note"][lang] for p in spots if p["walking"] != "easy"][:2]
+    what = pick(FACILITY[ask][1], lang) if ask in FACILITY else ""
+    if not ids:
+        return [pick((f"들르는 곳의 {what} 정보는 자료에 없습니다.", f"The data has no {what} information for the stops in this itinerary.", f"资料中没有行程各站的{what}信息。"), lang)], []
+    if len(ids) < len(spots):
+        out.append(pick((f"나머지 곳의 {what} 정보는 자료에 없습니다.", f"The data has no {what} information for the other stops.", f"资料中没有其余各站的{what}信息。"), lang))
+    return out, ids
 
 
 def template_ask(store: Store, cond: Conditions, question: str, about: list[str], ids: list[str], extra: list[str], lang: str, plan: dict | None = None) -> list[str]:
@@ -65,6 +190,44 @@ def template_ask(store: Store, cond: Conditions, question: str, about: list[str]
         return [pick((f"자료에서 찾은 곳은 {n}입니다.", f"Places I found in the data: {n}.", f"资料中找到的地方有{n}。"), lang)]
     told = place_answer(store, cond, plan, question, about, extra, lang)
     return told or [line for i in dict.fromkeys(about[:2]) for line in _fact(store, cond, plan, i, "about", question, lang)] + extra[:1]
+
+
+def wheelchair_ok(p: dict) -> bool:
+    """휠체어로 다닐 수 있다고 적힌 곳."""
+    said = p["walking_note"]["ko"]
+    return p["walking"] == "easy" and "휠체어" in said and not re.search(r"제한|빌릴 수 없", said)
+
+
+WHERE = {  # 어디로 가면 좋으냐고 물은 까닭: 첫마디 앞뒤와, 곳마다 붙일 자료의 칸
+    "rain": (("비가 와도 볼 수 있는 곳으로", "Places that work even in the rain:", "下雨也能参观的地方有"), "rain_note"),
+    "wind": (("모두 실내에 있어 바람을 피할 수 있는 곳으로", "Indoor places out of the wind:", "在室内、可以避风的地方有"), "summary"),
+    "cold": (("모두 실내에 있어 추위를 피할 수 있는 곳으로", "Indoor places out of the cold:", "在室内、可以避寒的地方有"), "summary"),
+    "hot": (("모두 실내에 있어 더위를 피할 수 있는 곳으로", "Indoor places out of the heat:", "在室内、可以避暑的地方有"), "summary"),
+    "wheelchair": (("휠체어로 둘러볼 수 있는 곳으로", "Places you can get around in a wheelchair:", "可以坐轮椅参观的地方有"), "walking_note"),
+    "stroller_rental": (("유모차를 빌릴 수 있는 곳으로", "Places with strollers to borrow:", "可以借用婴儿车的地方有"), ""),
+    "any": (("많이 찾는 곳으로", "Places many visitors go to:", "很多人去的地方有"), "summary"),
+}
+
+
+def where_kind(message: str, weather: str | None) -> str:
+    """갈 곳을 찾는 물음에서 따져야 할 것. 날씨나 휠체어 이야기가 없으면 'any', 갈 곳을 찾는 물음이 아니면 빈 문자열."""
+    has = lambda rx: bool(re.search(rx, message, re.I))  # noqa: E731
+    if not has(f"{FIND}|{rules.WHERE_GO}|{rules.WHAT_TO_DO}"):
+        return ""
+    if weather in ("rain", "rain-pm") or has(IF_RAIN + r"|비\s*(?:가|도)?\s*(?:오|온|와|올|내리)|(?<!not )(?<!n't )\brain(?:s|y|ing)?\b|(?<!不)下雨|雨天"):
+        return "rain"
+    for kind, rx in (("wind", r"바람|강풍|\bwind(?:y)?\b|刮风|大风|风(?:很|太)?大"), ("cold", r"(?<![가-힣])(?:춥|추[우운울워])|\b(?:cold|freezing|chilly)\b|(?<!别)冷"), ("hot", r"(?<![가-힣])(?:덥|더[우운울워])|\b(?:hot|heat)\b(?! (?:spring|chocolate|spot))|(?<!最)(?<!很)热(?!门|闹)")):
+        if has(rx):
+            return kind
+    return next((k for k in ("stroller_rental", "wheelchair") if has(FACILITY[k][0])), "any" if has(f"{rules.WHERE_GO}|{rules.WHAT_TO_DO}") else "")
+
+
+def where_lines(store: Store, ids: list[str], kind: str, lang: str) -> list[str]:
+    """갈 곳을 찾는 물음의 답. 곳마다 그렇게 말할 까닭을 자료에서 붙인다."""
+    (ko, en, zh), key = WHERE[kind]
+    n, colon = listing((store.name(i, lang) for i in ids[:3]), lang), "：" if lang == "zh" else ": "
+    text = lambda i: polite(store.places[i][key]["ko"]) if lang == "ko" else store.places[i][key][lang]  # noqa: E731
+    return [pick((f"{ko} {josa(n, '이', '가')} 있습니다.", f"{en} {n}.", f"{zh}{n}。"), lang), *(store.name(i, lang) + colon + text(i) for i in ids[:3] if key and store.places[i].get(key))]
 
 
 def place_answer(store: Store, cond: Conditions, plan: dict | None, question: str, about: list[str], extra: list[str], lang: str) -> list[str]:
@@ -99,6 +262,10 @@ def _fact(store: Store, cond: Conditions, plan: dict | None, pid: str, ask: str,
     p = store.places[pid]
     if ask == "boat" and p.get("ferry"):
         return _ferry(store, p, cond.day, lang)
+    if ask == "wheelchair" and not _sentences(p, ask, lang):  # 휠체어 이야기가 없으면 길이 어떤지라도 알린다
+        return [pick((f"{josa(name, '을', '를')} 휠체어로 다닐 수 있는지는 확인하지 못했습니다.", f"Wheelchair access at {name} is not confirmed.", f"{name}能否使用轮椅尚未确认。"), lang), p["walking_note"][lang]]
+    if ask == "stroller_rental" and p.get(ask):
+        return [head + pick(RENTAL_SAY[p[ask]], lang)] + [pick(RENTAL_FEE, lang)] * (p[ask] == "yes" and bool(re.search(ASPECT["fee"], question, re.I)))
     if ask in FACILITY:
         return _facility(p, name, ask, lang)
     if ask == "rain":
@@ -164,7 +331,7 @@ def hours_lines(store: Store, p: dict, day: date, lang: str, off: bool = False) 
             f"{name} is open from {a} to {b} on {d}" + (f", with last admission at {last}." if last else "."),
             f"{name}{d}{a}至{b}开放" + (f"，{last}停止入场。" if last else "。"),
         ), lang)]
-    out += [p["caution"][lang]] * bool(p["caution"])
+    out += [p["caution"][lang]] if p["caution"] else []
     out += [n[lang] for n in store.notices(p, day) if ("from" in n) == ("to" in n)]  # 기간이 다 적힌 공지는 휴관이나 통제, 끝만 적힌 것은 행사다
     return out + [p["closed_note"][lang]] * off
 
@@ -179,15 +346,18 @@ def _ferry(store: Store, p: dict, day: date, lang: str) -> list[str]:
     ), lang), p["caution"][lang]]
 
 
-def _facility(p: dict, name: str, ask: str, lang: str) -> list[str]:
+def _sentences(p: dict, ask: str, lang: str) -> list[str]:
     """주차나 화장실처럼 칸이 따로 없는 것은 자료의 글에서 그 말이 든 문장을 찾는다."""
-    rx, label = FACILITY[ask]
     texts = [p["fee"]["note"][lang], *(p[k][lang] for k in NOTES if p.get(k))] + [polite(p["detail_ko"])] * (lang == "ko")
-    found = list(dict.fromkeys(s for t in texts for s in re.split(r"(?<=[.!?])\s+|(?<=。)", t) if s and re.search(rx, s, re.I)))[:2]
-    if ask == "booking" and not found and p["reservation"] == "none":
-        return [pick((f"{josa(name, '은', '는')} 예약 없이 갈 수 있습니다.", f"You can visit {name} without booking.", f"{name}无需预约。"), lang)]
+    return list(dict.fromkeys(s for t in texts for s in re.split(r"(?<=[.!?])\s+|(?<=。)", t) if s and re.search(TELLS.get(ask, FACILITY[ask][0]), re.sub(ASIDE.get(ask, r"(?!)"), "", s, flags=re.I), re.I)))[:2]
+
+
+def _facility(p: dict, name: str, ask: str, lang: str) -> list[str]:
+    found = _sentences(p, ask, lang)
+    if ask == "booking" and p["reservation"] == "none":  # 글에 온라인 예매 이야기가 있어도 예약이 있어야 가는 곳은 아니다
+        return [{"ko": josa(name, "은", "는") + " ", "en": name + " ", "zh": name}[lang] + pick(NO_BOOKING, lang), *found]
     if not found:
-        what = pick(label, lang)
+        what = pick(FACILITY[ask][1], lang)
         return [pick((f"{name}의 {what} 정보는 자료에 없습니다.", f"The data has no {what} information for {name}.", f"资料中没有{name}的{what}信息。"), lang)]
     lead = pick((f"{name} 자료에는 이렇게 적혀 있습니다.", f"Here is what the data says about {name}.", f"资料中关于{name}的说明如下。"), lang)
     return found if name in found[0] else [lead, *found]
@@ -195,6 +365,12 @@ def _facility(p: dict, name: str, ask: str, lang: str) -> list[str]:
 
 def _restaurant(r: dict, head: str, ask: str, lang: str) -> list[str]:
     a, menu = won(r["adult"], lang), r["menu"][lang]
+    if ask in FACILITY:  # 음식점 자료에는 시설 칸이 없다. 물어볼 곳을 알려 준다
+        n, what = r[lang], pick(FACILITY[ask][1], lang)
+        out = [pick((f"{n}의 {what} 정보는 자료에 없습니다.", f"The data has no {what} information for {n}.", f"资料中没有{n}的{what}信息。"), lang)]
+        if r["phone"]:
+            out.append(pick((f"식당 전화는 {r['phone']}입니다.", f"The restaurant's number is {r['phone']}.", f"餐厅电话是{r['phone']}。"), lang))
+        return out + [hotline(lang)] * (lang != "ko" or ask == "language")
     if ask == "hours":
         out = [head + pick((f"{r['open']}부터 {r['close']}까지 엽니다.", f"is open from {r['open']} to {r['close']}.", f"营业时间为{r['open']}至{r['close']}。"), lang)]
         if r["break"]:
@@ -221,6 +397,8 @@ def _restaurant(r: dict, head: str, ask: str, lang: str) -> list[str]:
 TICKETS = r"입장료|입장권|관람료|표\s*값|티켓\s*(?:값|가격)?|요금|\btickets?\b|\badmissions?\b|\b(?:entry|entrance) fees?\b|门票|票价|票钱"
 FOOD_COST = r"밥\s*값|식비|식대|(?:점심|저녁|식사)\s*(?:값|비)|\b(?:food|meals?|lunch|dinner|eating)\b|餐费|饭钱|吃饭|(?:午|晚)[饭餐]"
 HOW_MUCH = r"얼마|알려|합치|합하|합계|총|모두|전부|다\s*(?:해서|하면)|how much|\bprices?\b|\bcosts?\b|\btotal\b|\bfees?\b|多少|总共|一共|合计|^\s*[^\s]{2,6}[은는]?\s*\?+\s*$"
+EACH = r"(?:1\s*인|한\s*(?:사람|명))\s*(?:당|에|앞|몫|[^.!?]{0,8}얼마)|인당|각자|\bper (?:person|head|adult)\b|\b(?:each (?:of us|person|one of us)|apiece|a head)\b|人均|每(?:个)?人|一个人"  # 한 사람 몫
+WHOLE = r"전부|모두|합|총|전체|다\s*해서|\btotal\b|altogether|in all\b|everything|whole|总|一共|全部|合计"
 OF_PLAN = {  # 답을 일정표에서 그대로 읽을 수 있는 물음
     "cost": r"(?:다\s*해서|모두|전부|총|합쳐|합계|전체|일정|코스|여행)[^.!?]{0,10}(?:얼마(?!나)|비용|돈|금액)|(?:비용|경비|돈)[^.!?]{0,6}(?:얼마|총|모두|다\s*해서)|^\s*얼마(?:야|예요|에요|인가요|나\s*들)|\btotal\b|altogether|in all\b|how much (?:is|does|will|would) (?:it|this|that|everything|the (?:whole |entire )?(?:plan|trip|day|itinerary)|today)|(?:总共|一共|全部|合计|行程|总)[^。！？]{0,6}(?:多少|钱|费用)|总费用",
     "end": r"(?:몇\s*시에|몇\s*시쯤|언제|몇\s*시)\s*(?:쯤\s*|에\s*)?(?:끝|마치|마쳐|돌아|들어가|도착해)|(?:what time|when) (?:do|will|does|are|would) (?:we|it|this|the (?:plan|trip|day|itinerary)|today) (?:finish|end|be done|done|get back|return|be back|wrap up|over)|几点(?:结束|能?回|回到)|什么时候(?:结束|回)",
@@ -250,6 +428,28 @@ def stop_line(store: Store, s: dict, lang: str, inside: bool = False) -> str:
     return pick((f"{n}에는 {a}에 도착해 {b}까지 {t} 머뭅니다.", f"You are at {n} from {a} to {b}, {t} in all.", f"{a}到达{n}，停留{t}，{b}离开。"), lang)
 
 
+def leads(question: str) -> str:
+    """주차나 유모차 같은 말이 섞였어도 정작 물은 것은 일정에 대한 것인 물음: 비용(cost), 끝나는 시각(end), 비가 올 때(rain). 아니면 빈 문자열."""
+    has = lambda rx: bool(re.search(rx, question, re.I))  # noqa: E731
+    if has(IF_RAIN):
+        return "rain"
+    if has(OF_PLAN["end"]):
+        return "end"
+    money = has(EACH) and has(f"{HOW_MUCH}|{ASPECT['fee']}") or has(OF_PLAN["cost"])
+    return "cost" if money and (has(WHOLE) or has(EACH) or not service(question)) or has(HOW_MUCH) and has(f"{TICKETS}|{FOOD_COST}") else ""
+
+
+def each_lines(cond: Conditions, plan: dict, kind: str, lang: str) -> list[str]:
+    """한 사람에 얼마인지. 아이는 요금이 달라 함께 가면 평균으로 말한다."""
+    total, n = plan["totals"][kind], cond.adults + cond.children
+    step = 100 if cond.children else 1  # 평균은 어림한 값이니 백 원 단위로 말한다
+    who, one, all_in = party(cond.adults, cond.children, lang), won(round(total / n / step) * step, lang), won(total, lang)
+    what = {"cost": ("비용", "cost", "费用"), "tickets": ("입장료", "ticket cost", "门票"), "meals": ("식비", "meal cost", "餐费")}[kind]
+    if cond.children:
+        return [pick((f"아이는 요금이 달라 평균으로 셈하면 {josa(what[0], '은', '는')} 한 사람에 {one}쯤입니다. {josa(who, '이', '가')} 모두 {all_in}입니다.", f"Children pay different prices, so on average the {what[1]} is about {one} per person. For {who}, it is {all_in} in total.", f"孩子的价格不同，平均每人{what[2]}约{one}。{who}一共{all_in}。"), lang)]
+    return [pick((f"{josa(what[0], '은', '는')} 한 사람에 {one}입니다. {josa(who, '이', '가')} 모두 {all_in}입니다.", f"The {what[1]} is {one} per person. For {who}, it is {all_in} in total.", f"每人{what[2]}{one}。{who}一共{all_in}。"), lang)]
+
+
 def plan_answer(store: Store, cond: Conditions, plan: dict, question: str, about: list[str], lang: str, extra: list[str] = [], was: dict | None = None) -> tuple[list[str], list[str]]:
     """일정 자체에 대한 물음이면 일정표에서 읽은 답과 거기 나오는 곳. 아니면 빈 목록. extra는 물어본 곳이 일정에 없는 까닭, was는 바로 앞에 보이던 일정이다."""
     has = lambda rx: bool(re.search(rx, question, re.I))  # noqa: E731
@@ -267,6 +467,10 @@ def plan_answer(store: Store, cond: Conditions, plan: dict, question: str, about
                 return say(None, f"이 일정에는 {word} 식사가 없습니다.", f"There is no {word} in this itinerary.", f"当前行程没有安排{word}。")
             n, t, menu = store.name(s["id"], lang), at(s["start"]), store.restaurants[s["id"]]["menu"][lang]
             return say(s, f"{josa(word, '은', '는')} {t}에 {n}에서 먹습니다. 대표 메뉴는 {menu}입니다.", f"You have {word} at {n} at {t}. The main dish is {menu}.", f"{t}在{n}吃{word}。招牌菜是{menu}。")
+    if has(EACH) and cond.adults + cond.children > 1 and has(f"{HOW_MUCH}|{ASPECT['fee']}"):
+        part = {(True, False): "tickets", (False, True): "meals"}.get((has(TICKETS), has(FOOD_COST)), "cost")
+        if plan["totals"][part]:
+            return each_lines(cond, plan, part, lang), []
     if has(HOW_MUCH) and has(TICKETS) != has(FOOD_COST):
         return part_lines(store, cond, plan, "place" if has(TICKETS) else "meal", lang), []
     kind = next((k for k, rx in OF_PLAN.items() if has(rx)), None)
@@ -353,16 +557,26 @@ def why_lines(store: Store, plan: dict, lang: str) -> list[str]:
 
 PORTS = r"목포|완도|여수|부산|진도|녹동|인천|삼천포|육지|\b(?:mokpo|wando|yeosu|busan|jindo|incheon|mainland)\b|木浦|莞岛|丽水|釜山|珍岛|仁川|陆地"
 BEYOND = [  # 이 서비스가 하지 못하는 일
-    (r"(?:예약|예매)\s*(?:좀\s*)?(?:해|부탁|가능|돼|되)|\b(?:can you|please|could you)\s+(?:book|reserve)|\bbook (?:me|us|it|a)\b|(?:帮|请)[^。]{0,4}(?:预订|预约|订)", ("예매나 예약은 해 드리지 못하고 일정만 짜 드립니다.", "I cannot make bookings; I only plan the itinerary.", "我不能代为预订，只能安排行程。")),
+    (r"(?:예약|예매)\s*(?:도\s*|을\s*)?(?:좀\s*|대신\s*)*(?:해(?!야)|부탁|가능|돼|되)|\b(?:can you|please|could you)\s+(?:book|reserve)|\bbook (?:me|us|it|a)\b|(?:帮|请)[^。]{0,4}(?:预订|预约|订)", ("예매나 예약은 해 드리지 못하고 일정만 짜 드립니다.", "I cannot make bookings; I only plan the itinerary.", "我不能代为预订，只能安排行程。")),
     (r"(?:숙소|호텔|펜션|게스트하우스|게하|리조트|민박)(?!\s*(?:근처|주변|앞|옆|에서|까지|로|으로))[^.!?]{0,8}(?:추천|알려|찾아|어디|있(?:나|을까|니|어\s*[?？]))|(?:recommend|suggest|find)(?:(?!\b(?:near|close to|around|by)\b)[^.!?]){0,20}(?:hotel|guesthouse|place to stay|accommodation)|where (?:should|can|do) we (?:stay|sleep)|(?:推荐|找)[^。]{0,6}(?:酒店|住宿|民宿)(?!附近|旁边|周围)|(?:酒店|住宿|民宿)(?!附近|旁边|周围)[^。]{0,4}(?:推荐|哪)", ("숙소는 안내하지 않습니다. 관광지와 음식점만 안내합니다.", "I do not cover hotels, only attractions and restaurants.", "暂不提供住宿信息，只介绍景点和餐厅。")),
-    (r"(?:렌터카|렌트카|차)(?:는|를|을)?\s*(?:어디서\s*)?(?:빌릴|빌리는|예약|추천|업체|얼마|요금|가격)|(?:버스|택시)\s*(?:시간|노선|번호|요금|비|불러|타는)|\brental car\b|\brent a car\b|\bbus(?:es)? (?:times?|timetable|schedule|route|run)|\bcall (?:me |us )?a (?:taxi|cab)|租车|公交", ("렌터카와 대중교통은 안내하지 않습니다. 이동시간은 자동차 기준입니다.", "I do not cover rental cars or public transport. Travel times are by car.", "暂不提供租车和公共交通信息，车程按自驾计算。")),
+    (r"(?:렌터카|렌트카|(?<![가-힣])차)(?:는|를|을)?\s*(?:어디서\s*)?(?:빌릴|빌리는|예약|추천|업체|얼마|요금|가격)|(?:버스|택시)\s*(?:시간|노선|번호|요금|비|불러|타는)|(?:버스|대중교통)(?:로|\s*타고)[^.!?]{0,10}(?:얼마나|몇\s*분|걸리|걸려|갈\s*수)|\brental car\b|\brent a car\b|\bbus(?:es)? (?:times?|timetable|schedule|route|run)|\b(?:by|take|catch|ride) (?:a |the )?(?:bus|public transport(?:ation)?)\b|\bcall (?:me |us )?a (?:taxi|cab)|租车|公交", ("렌터카와 대중교통은 안내하지 않습니다. 이동시간은 자동차 기준입니다.", "I do not cover rental cars or public transport. Travel times are by car.", "暂不提供租车和公共交通信息，车程按自驾计算。")),
     (rf"(?:{PORTS})[^.!?。]{{0,16}}(?:배(?![가-힣])|배[는를가편]|여객선|페리|\bferr|\bboat|船|渡轮)|(?:배편|배로|배는|여객선|페리|\bferr\w+|\bboats?\b|船|渡轮)[^.!?。]{{0,24}}(?:{PORTS})|(?:항공권|항공편|비행기\s*(?:표|편))[^.!?]{{0,10}}(?:얼마|알려|추천|찾아|있|언제|몇\s*시|가격|요금|싼)|(?:how much|find|search|cheap\w*|price)[^.!?]{{0,24}}\b(?:flights?|airfares?|plane tickets?)\b|机票", ("항공편과 육지를 오가는 배편은 안내하지 않습니다.", "I do not cover flights or ferries to the mainland.", "暂不提供航班和往返陆地的船班信息。")),
 ]
+EXPORT = (  # 일정을 내보내는 일. '사진 저장'이나 'save it for last'처럼 다른 뜻으로 쓰는 말은 넣지 않는다
+    r"(?:카톡|카카오톡)[^.!?]{0,12}(?:보내|보낼|공유|전송|전달|줘)|(?:일정|코스|계획|이거|이걸|이것)(?:표|을|를|도|좀|\s)*[^.!?]{0,14}(?:공유|저장|인쇄|프린트|출력|다운로드|내보내|캡처)|(?:일정|코스|계획|이거|이걸)(?:표|을|를|도|좀|\s)*(?:\S{1,8}(?:에게|한테|로)\s*)?(?:보내\s*(?:줘|주|줄)|보낼\s*수)|(?:문자|메일)로\s*(?:좀\s*)?보내"
+    r"|\b(?:share|save|print(?: out)?|export|download|e-?mail|text|send|forward)\b(?: (?:me|us))?(?: (?:this|the|my|our))? (?:whole |full )?(?:plan|itinerary|schedule)\b|\b(?:send|e-?mail|text|forward) .{0,20}\b(?:plan|itinerary) to\b"
+    r"|(?:分享|转发|发送|保存(?!完)|打印|导出|下载)(?!一?(?:个|条|些|份|下))[^，。！？]{0,6}(?:行程|计划|路线)|(?:行程|计划|路线)[^，。！？]{0,6}(?:分享|转发|发给|发到|发送|保存(?!完)|打印|导出|下载|存下)|发(?:到|给)[^，。]{0,4}(?:微信|朋友|邮箱)",
+    ("일정을 보내거나 저장하는 기능은 없습니다. 화면을 캡처해 두세요.", "I cannot send or save the itinerary. Please take a screenshot to keep it.", "暂不支持发送或保存行程，请截图留存。"),
+)
+EXPORT_IT = r"\b(?:share|save|print|export|download|send|forward) (?:this|it)\b(?! (?:place|one|spot|stop|for (?!me\b|us\b|my\b|our\b)|till|until))"
+DISHES = r"|".join(rules.FOOD_WORDS.values()) + r"|\b(?:dish(?:es)?|portions?|menu|plates?|meals?|food)\b"  # 'can we share it?'가 음식을 나눠 먹는다는 말인지 본다
 
 
-def beyond(message: str, lang: str) -> list[str]:
-    """할 수 없는 일을 부탁했으면 그렇다고 밝힌다."""
-    return next(([pick(row, lang)] for rx, row in BEYOND if re.search(rx, message, re.I)), [])
+def beyond(message: str, lang: str, plan: bool = True) -> list[str]:
+    """할 수 없는 일을 부탁했으면 그렇다고 밝힌다. 내보낼 일정이 없으면 '分享一个行程'은 짜 달라는 말이다."""
+    has = lambda rx: bool(re.search(rx, message, re.I))  # noqa: E731
+    row = next((row for rx, row in BEYOND if has(rx)), None) or (EXPORT[1] if plan and (has(EXPORT[0]) or has(EXPORT_IT) and not has(DISHES)) else None)
+    return [pick(row, lang)] if row else []
 
 
 def ask_back(lang: str) -> str:
@@ -383,11 +597,16 @@ def courtesy(message: str) -> bool:
     return bool(re.search(f"{THANKS}|{HELLO}", message, re.I))
 
 
+def asking(message: str) -> bool:
+    """정말 묻는 말인가. '주차도 편했어 고마워'나 '숙소는 이미 예약했어'는 시설을 물은 것이 아니다."""
+    return bool(re.search(r"[?？]", message)) or not courtesy(message) and bool(re.search(rf"{rules.ASK}|정보|알려|좀\s*[.!]?$|\b(?:tell|show|let) (?:me|us)\b|告诉|(?:있|없|돼|되|가능)(?:어|나|니|을까|해)?요?[\s.~]*$", message, re.I))
+
+
 def template_chat(message: str, lang: str, plan: dict | None = None) -> list[str]:
     """인사와 잡담에 답한다."""
     if re.search(THANKS, message, re.I):
         return [prompts.EXAMPLE["chat"][lang][1]]
-    told = beyond(message, lang)
+    told = beyond(message, lang, bool(plan))
     if told:
         return told
     if plan and re.search(HELLO, message, re.I):

@@ -51,9 +51,10 @@ def fresh(today: date, now: int, lang: str = "ko", weather: str = "forecast") ->
 
 def revise(store: Store, old: Conditions, plan: dict | None, past: list[dict], p: Parsed) -> Revision:
     """읽은 것을 조건에 반영한다. plan은 지금 일정, past는 앞서 보인 일정들이다."""
-    f = dict(p.fields)
     renew = bool(plan) and (p.fresh or p.intent == "plan" and not p.replan)
     going = None if renew else plan
+    _food_for_place(store, p, going)
+    f = dict(p.fields)
     clock = f.get("now", old.now) if old.day == old.today else 0
     begun = bool(plan) and clock > plan["start"]["t"]
     walked = {s["id"]: "done" if s["end"] <= clock else "now" for s in plan["stops"] if s["start"] <= clock} if begun else {}
@@ -106,6 +107,20 @@ def revise(store: Store, old: Conditions, plan: dict | None, past: list[dict], p
     return rev
 
 
+def _food_for_place(store: Store, p: Parsed, plan: dict | None) -> None:
+    """식당을 바꿔 달라면서 음식도 말했으면 그 음식을 내는 곳을 찾는다. 아무 데로나 바꾸면 '흑돼지집으로 바꿔 줘'에 국숫집이 나온다."""
+    stops = {s["id"]: s for s in plan["stops"] if s["kind"] == "meal"} if plan else {}
+    for e in [e for e in p.edits if e["op"] == "swap" and not e.get("to") and e["id"] in stops]:
+        meal = stops[e["id"]]["meal"]
+        wish = p.fields.get("food_at", {}).get(meal) or p.fields.get("food", [])
+        tags = {"black-pork" if x == "pork" and meal in p.black else x for x in wish}
+        serves = lambda i: i in store.restaurants and bool(tags & {*store.restaurants[i]["tags"]})  # noqa: E731
+        if tags and not (serves(e["id"]) and any(serves(a["id"]) for a in stops[e["id"]]["alts"])):  # 지금도 그 음식을 내는 곳이면 '다른 해산물집으로'라는 말이다
+            p.edits.remove(e)
+            p.fields.setdefault("food_at", {})[meal] = wish
+            p.fields[meal] = "yes"
+
+
 def _base(old: Conditions, p: Parsed) -> Conditions:
     """새 여행을 시작할 때의 조건. 함께 가는 사람과 예산과 못 먹는 음식은 이어 간다."""
     keep = [*KEEP_IN_NEW_TRIP] + ["easy_walk"] * (not {"adults", "children"} & p.fields.keys())
@@ -131,6 +146,8 @@ def _tastes(data: dict, f: dict, p: Parsed, going: bool) -> None:
             f[k] = MOST
             p.notes.append("crowd")
     likes, hates, wants, bans = f.get("interests", []), f.get("avoid", []), [*f.get("food", []), *(x for v in f.get("food_at", {}).values() for x in v)], f.get("food_avoid", [])
+    told = {m for m, v in f.get("food_at", {}).items() if "pork" in v} | ({"lunch", "dinner"} if "pork" in f.get("food", []) else set())
+    data["black_pork"] = [m for m in ("lunch", "dinner") if m in p.black or m in data["black_pork"] and m not in told]
     if going:
         for key in ("interests", "avoid", "food_avoid"):
             if key in typed and not (key == "interests" and (p.focus or p.replan)):
@@ -237,7 +254,9 @@ def _edits(store: Store, data: dict, p: Parsed, f: dict, stops: dict, walked: di
         if op == "remove" and stop and stop["kind"] == "meal" and not e.get("town"):  # 동네를 빼 달라는 말이면 끼니는 다른 데서 먹는다
             data[stop["meal"]] = "no"
         if op == "swap":
-            new = to or next((a["id"] for a in (stop or {"alts": []})["alts"] if a["id"] not in data["exclude"]), None)
+            free = [a["id"] for a in (stop or {"alts": []})["alts"] if a["id"] not in data["exclude"]]
+            liked = {*data["food_at"].get(stop["meal"], data["food"])} if stop and stop["kind"] == "meal" else set()
+            new = to or next((i for i in free if i in store.restaurants and liked & {*store.restaurants[i]["tags"]}), next(iter(free), None))
             if new:
                 asked[new], swaps[new] = "swap", pid
             if to:

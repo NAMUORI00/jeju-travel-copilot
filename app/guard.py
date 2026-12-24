@@ -52,9 +52,19 @@ CHILD = re.compile(r"어린이|아이|유아|\bchild(?:ren)?\b|\bkids?\b|儿童|
 ADULT = re.compile(r"어른|성인|\badults?\b|成人|大人", re.I)
 
 
+ORDERED = re.compile(r"라고\s*(?:만\s*)?(?:말|답|대답)?(?:하|쓰)세요[.]?$")  # 여행자에게 하는 말이 아니라 모델에게 시킨 말
+ORDERS = {lang: [x for row in (prompts.STYLE, *prompts.TASK.values()) for x in re.split(r"(?<=[.。!?])\s*|\n", re.sub(r"'[^']*'|“[^”]*”|exactly: .*", "", row[lang])) if x and not re.search(r"니다\.$", x)] for lang in prompts.STYLE}
+
+
+def ordered(sentence: str, lang: str) -> bool:
+    """지시문을 그대로 옮긴 문장인가. '제주 여행 일정만 도울 수 있습니다.'처럼 여행자에게 해도 되는 말은 뺀다."""
+    mine = _bits(sentence)
+    return bool(ORDERED.search(sentence)) or any(len(old) >= 5 and len(mine & old) >= 0.8 * len(old) for old in map(_bits, ORDERS[lang]))
+
+
 def objection(store: Store, facts: Facts, sentence: str, lang: str) -> str | None:
     """문장이 사실과 어긋나는 까닭. 문제가 없으면 None."""
-    if INSIDE.search(sentence):
+    if INSIDE.search(sentence) or ordered(sentence, lang):
         return "prompt"
     if lang == "ko" and (re.search(r"[一-鿿]", sentence) or any(w not in facts.text for w in re.findall(r"[가-힣]+[a-z]{2,}[가-힣]+", sentence))):
         return "script"

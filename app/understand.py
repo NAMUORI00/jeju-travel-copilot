@@ -53,6 +53,7 @@ class Parsed:
     guessed: set[str] = field(default_factory=set)  # 말하지 않았지만 떠나는 곳을 보고 채운 항목
     more: str = ""  # 이름은 대지 않고 이런 종류를 한 곳 더 가겠다고 했다. rules.KIND의 이름
     focus: bool = False  # 그것만 보고 싶다고 했다. 앞에서 말한 취향을 대신한다
+    black: list[str] = field(default_factory=list)  # 돼지고기를 흑돼지라고 말한 끼니
 
 
 # 규칙 ----------------------------------------------------------------------
@@ -224,6 +225,7 @@ def compose(p: Parsed, store: Store, cond: Conditions, plan: dict | None) -> Non
         p.guessed.add("regions")
 
     _edit_stops(p, plan, store)
+    changed = _food_swap(p, plan)
     _time_stops(p, cond, plan, store)
 
     # 음식과 끼니와 취향
@@ -242,13 +244,20 @@ def compose(p: Parsed, store: Store, cond: Conditions, plan: dict | None) -> Non
                         more("food", v)  # '고기로 바꿔 줘'
         elif not (m.role == "want" and any(x.value == m.value for x in of("food", "avoid"))):
             more("food" if m.role == "want" else "food_avoid", m.value)
+    p.black = []
     if "vegetarian" not in f.get("food", []):
+        moved = set()
         for m in of("food", "want"):  # '점심은 해산물로, 저녁은 흑돼지로'처럼 끼니를 밝혔으면 그 끼니에만 건다
-            meal = near_meal(p, m)
-            if meal and m.value in f.get("food", []):
-                f["food"].remove(m.value)
-                f.setdefault("food_at", {}).setdefault(meal, []).append(m.value)
+            meal = near_meal(p, m) or changed
+            if m.value == "pork" and re.search(rules.BLACK_PORK, p.text[max(0, m.a - 2) : m.b], re.I):
+                p.black += [meal] if meal else ["lunch", "dinner"]
+            if meal and m.value in f.get("food", []):  # '점심은 돈가스, 저녁은 흑돼지'처럼 두 끼니가 같은 갈래일 수도 있다
+                moved.add(m.value)
+                if m.value not in f.setdefault("food_at", {}).setdefault(meal, []):
+                    f["food_at"][meal].append(m.value)
                 src["food_at"] = "rule"
+        if moved:
+            f["food"] = [x for x in f["food"] if x not in moved]
         if not f.get("food", True):
             del f["food"]
     if "vegetarian" in f.get("food", []):
@@ -277,6 +286,15 @@ def compose(p: Parsed, store: Store, cond: Conditions, plan: dict | None) -> Non
     if f.get("children") and not (plan and cond.children) and "kids" not in f.get("interests", []):
         f["interests"] = ["kids", *f.get("interests", [])]
         src.setdefault("interests", src.get("children", "rule"))
+    if plan and not p.extend and "end" not in f and re.search(rules.FINISH_EARLY, p.text, re.I) and not any(m.kind in ("sight", "stop") for m in p.mentions):
+        p.notes.append("early")  # 몇 시까지인지 되묻는다. 숙소에서 쉬겠다는 말이니 조용한 곳을 찾는 취향도 아니다
+        f["interests"] = [x for x in f.get("interests", []) if x != "healing"]
+        if not f["interests"]:
+            del f["interests"]
+    else:
+        wished = any(m.kind in ("taste", "food", "meal") and m.role != "other" and m.value != "healing" for m in p.mentions)  # '카페에서 좀 쉬고 싶어'는 곳을 줄여 달라는 말이 아니다
+        if plan and not p.edits and not p.extend and not wished and "pace" not in f and rules.tired(p.text):
+            put("pace", "relaxed")
     p.source = {**{k: v for k, v in p.source.items() if k in p.traits}, **{k: src.get(k, "rule") for k in [*f, *(["end"] if p.extend else [])]}}
 
 
@@ -321,6 +339,18 @@ def near_meal(p: Parsed, m: Mention) -> str | None:
             return pair[0].value
     near = min(meals, key=lambda x: (min(abs(x.b - m.a), abs(x.a - m.b)), x.a))
     return near.value
+
+
+def _food_swap(p: Parsed, plan: dict | None) -> str | None:
+    """'점심 식당을 흑돼지집으로 바꿔 줘'의 흑돼지는 바꾸는 그 끼니에 먹겠다는 음식이다. 바꾸는 끼니를 돌려준다."""
+    foods = [m for m in p.mentions if m.kind == "food" and m.role in ("want", "other") and (re.search(rules.FOOD_INTO_AFTER, p.text[m.b :], re.I) or re.search(rules.FOOD_INTO_BEFORE, p.text[: m.a], re.I))]
+    free = [e["id"] for e in p.edits if e["op"] == "swap" and not e.get("to")]
+    meals = {s["id"]: s["meal"] for s in plan["stops"] if s["kind"] == "meal"} if plan else {}
+    if not foods or free and not {*free} <= meals.keys():
+        return None
+    for m in foods:
+        m.role = "want"
+    return meals[free[0]] if free else None
 
 
 def _edit_stops(p: Parsed, plan: dict | None, store: Store) -> None:
@@ -432,6 +462,14 @@ def _intent(text: str, plan: dict | None, p: Parsed) -> str:
         return "chat"
     if p.fresh:
         return "plan"
+    if "early" in p.notes and not said:
+        return "edit"
+    where = rules.WHERE_GO + (f"|{rules.WHAT_TO_DO}" if "weather" in said else "")  # 'What should we do in Seogwipo on a rainy day?'
+    rest = re.sub(where, " ", text, flags=re.I)  # 'where can we go'의 can we는 부탁이 아니다
+    if not plan and still and rest != text and not re.search(f"{rules.PLEASE}|{rules.WISH}|{rules.TRIP}", rest, re.I) and said <= {"weather", "interests", "regions", "start_place"}:
+        return "ask"  # '비 오면 서귀포에서 어디 가면 좋아?'
+    if plan and still and said and said <= {"regions", "start_place"} and has(f"{rules.WHERE_GO}|{rules.WHAT_TO_DO}") and not has(rules.TRIP):
+        return "ask"  # 일정을 두고 'What can we do in Seogwipo?'라고 물었다고 지금 일정을 바꾸지 않는다
     if still and asking and not begging and said <= {"day", "weather", "start_place", "finish", "regions", "now", "interests"}:
         if has(rules.JUST_ASK) and not has(rules.PROPOSE):
             return "ask"  # '내일 비 와?', '몇 시에 끝나?'
@@ -494,7 +532,7 @@ def merge(p: Parsed, found: list[dict] | None, store: Store, cond: Conditions, p
     if p.likes:
         compose(p, store, cond, None if p.fresh else plan)
     if p.intent == "unsure":
-        p.intent = ("edit" if plan else "plan") if p.likes else "chat"
+        p.intent = ("edit" if plan else "plan") if p.likes else "ask" if re.search(rules.ASK, p.text, re.I) else "chat"  # '哪里可以换钱？'처럼 묻는 말을 인사로 받으면 지어낸 답이 나온다
     return p
 
 

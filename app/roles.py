@@ -55,7 +55,6 @@ NO_NOT = r"not only|can'?t (?:function|live|do|survive|go|start|leave)[^.!?]{0,2
 NO_EN_AFTER = r"^(?:s|es)?\s*(?:is|are|was|were|'s)?\s*(?:out\b(?! (?:east|west|south|north|of|in|at|on|there|here|and about))|no need|not |isn'?t|aren'?t|bor(?:e|es|ing)|makes? (?:me|us|him|her|them)|puts? (?:me|us|him|her)|kills?|no thanks|can (?:go|wait)|allerg|overrated|not for)|^[^.!?,]{0,6}allerg|^[^.!?,]{0,12}\b(?:no need|not needed|isn'?t|aren'?t|doesn'?t|don'?t)\b"
 NO_ZH_BEFORE = r"(?:天天(?:都)?吃|莫|甭|勿|(?<!能)(?<!可)(?<!要)不(?!过|错|仅|光|只|如|管|知)|(?<!特)别|没(?!关系|问题|想到)|讨厌|腻|烦|怕|除了|免|戒|避开|少)[^，。！？]{0,5}$"
 NO_ZH_AFTER = r"^[^，。！？]{0,10}?(?:sian|不(?:吃|要|去|想|行|能|可以|用|碰|喜欢|感|爱|排|看|太|合|了)|(?<!特)别|免|算了|腻|烂|过敏|没兴趣|放过|饶|撤|就算|受不了|吃不了|头疼|起疹|疹子|无聊|没意思|拉倒|够了|怕)"
-OVERRULED = r"^[^.!?。！？]{0,12}(?:아니라|아니고|말고는|not that)"
 ONCE = r"원래|처음엔|본래|하려다|할까\s*했|볼까\s*했|가려다|本来|原来|原本|was going to|were going to|originally|thought about|used to"
 EATEN_AFTER = r"^[^.!?。！？]{0,10}?(?:먹었|먹고\s*(?:왔|나)|먹어\s*봤)|^[^.!?]{0,6}(?:already|yesterday|earlier)|^[^，。]{0,4}(?:吃过|吃完)"
 EATEN_BEFORE = r"(?:방금|아까|어제도?|벌써|이미|just (?:had|ate)|already (?:had|ate)|\bhad|\bate)\s*(?:some\s+|a\s+|a bowl of\s+)?$|(?:吃完|吃过|刚吃|吃了|都在吃)[^，。]{0,4}$"
@@ -87,6 +86,8 @@ def taste(text: str, m: Mention, c: Around, asked: bool = True) -> tuple[str, bo
         return "avoid", True  # '박물관을 좋아하는데 … 그건 포기했어요', '흑돼지는 어제 먹었으니까 오늘은 됐고'
     if m.kind == "food" and has(r"(?:점심|저녁)\s*(?:은|엔|에는|:)?\s*$", c.before) and has(r"^\s*(?:집|구이|요리)?\s*(?:[!.~ㅋㅎ]|$)", c.after):
         return "want", True  # '저녁은 흑돼지!'
+    if m.kind == "food" and has(r"^\s*(?:이)?면\s*(?:돼|되|충분|괜찮)|^(?:就|也)(?:行|好|可以)", c.after):
+        return "want", True  # '그냥 돼지고기면 돼'
     if m.kind == "food" and (re.search(EATEN_AFTER, c.after) or re.search(EATEN_BEFORE, c.before, re.I)):
         return "other", True
     if has(ONCE, c.before):
@@ -100,6 +101,11 @@ def taste(text: str, m: Mention, c: Around, asked: bool = True) -> tuple[str, bo
     if re.search(r"아니면\s*(?:안|못)", c.after):
         return "want", True
     no = disliked(m, c)
+    if no is None and m.kind == "food" and not has(r"^[^.!]{0,40}[?？]", c.far_after) and (
+        has(r"(?:점심|저녁)\s*(?:은|엔|에는|:)?\s*$", c.before) and has(r"^\s*(?:집|구이|요리)?\s*,", c.after)
+        or has(r"^\s*(?:\w+\s+)?for (?:lunch|dinner|supper)\b", c.after) or has(r"(?:[午晚中][饭餐])\s*(?:就|想|要)?吃?\s*$", c.before) and has(r"^\s*(?:店|吧)?\s*(?:[，、,。！!；;]|$)", c.after)
+    ):
+        return "want", True  # '점심은 돈가스, 저녁은 흑돼지', 'pork cutlet for lunch', '晚餐吃黑猪肉'
     if no is None:
         return ("want" if asked else "other"), False
     return ("avoid" if no else "want"), True
@@ -443,8 +449,8 @@ def town(text: str, m: Mention, c: Around, got: dict, going: bool) -> tuple[str,
         return "from", True
     if has(AREA_AFTER, after) or has(AREA_BEFORE, before):
         return "area", True
-    if has(r"^\s*(?:에서|서)", after):
-        return "area", False
+    if has(r"^\s*(?:에서|서)", after) or m.value != "airport" and has(r"\b(?:in|around|near)\s*$", before) and has(f"{rules.WHERE_GO}|{rules.WHAT_TO_DO}", text):
+        return "area", False  # 'What can we do in Seogwipo?'
     if m.value == "airport":
         return "other", False
     return ("other" if has(rules.ASK, text) else "area"), False

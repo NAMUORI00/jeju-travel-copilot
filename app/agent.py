@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from datetime import date
 
 from . import answers, changes, facts as fact, guard, hints, narrate, roles, rules, understand
+from .clock import GRID
 from .config import EMBED_MODEL, LLM_MODEL, MAX_SESSIONS, RETRY_WITHIN, SESSION_HOURS
 from .llm import LLMError, Ollama
 from .models import AVOIDS, FOODS, INTERESTS, ChatIn, Conditions
@@ -18,13 +20,17 @@ from .revise import Revision, fresh, revise
 from .search import LABELS, Search
 from .sky import mood, report
 from .store import REGIONS, Store
-from .trip import BUFFER, Outcome, make_plan, meal_options, misfit, place_value, spoiled, why_not
+from .trip import BUFFER, FORCED, Outcome, make_plan, meal_options, misfit, place_value, spoiled, why_not, wished
 from .understand import Parsed
 from .verify import check
 from .wording import josa, left_out, pick, region_text
 
+log = logging.getLogger("uvicorn.error")
 PREFERRED = ["qwen3.5:4b", "qwen3:4b-instruct", "qwen3:4b", "qwen3:8b", "gemma4:e2b", "gemma4:e4b"]
 EMBEDDERS = ("embed", "bge", "e5", "minilm")
+AFTERNOON = 840  # 이 뒤에는 첫째 예시를 내일 일정으로 바꿔 보인다
+SAMPLES = 8  # 지니고 있을 견본의 수. 세 언어의 지금 것과 5분 뒤의 것이면 여섯이다
+WATCHED = 1800  # 첫 화면을 연 사람이 이만큼(초) 없으면 견본을 미리 짜 두지 않는다
 TRY_KIND = 8  # 어떤 종류를 한 곳 더 가겠다고 할 때 실제로 짜 보는 후보의 수
 Event = tuple[str, dict]
 
@@ -67,7 +73,8 @@ class Agent:
         self.store, self.llm = store, llm
         self.search = Search(store, llm)
         self.sessions: dict[str, Session] = {}
-        self.samples: dict[tuple[str, date], dict | None] = {}  # 첫 화면의 견본. 언어와 날짜마다 한 번만 짠다
+        self.samples: dict[tuple, asyncio.Task[list[dict | None]]] = {}  # 첫 화면의 예시로 미리 짠 일정
+        self.watched: dict[str, float] = dict.fromkeys(store.examples, time.monotonic())  # 언어마다 첫 화면을 마지막으로 연 때
 
     # 상태 ----------------------------------------------------------------
     def session(self, sid: str, today: date, now: int = 760, lang: str = "ko") -> Session:
@@ -98,16 +105,53 @@ class Agent:
         embed = next((m["name"] for m in models if m["name"].removesuffix(":latest") == EMBED_MODEL.removesuffix(":latest")), None)
         return {"ready": bool(pick), "why": None if pick else "no_model", "model": pick, "embed": embed, "models": chat}
 
-    async def sample(self, lang: str, today: date) -> dict | None:
-        """첫째 예시로 짠 일정. 눌렀을 때와 똑같이 짜고, 답은 쓰지 않는다."""
-        key = (lang, today)
+    def examples(self, lang: str, now: int) -> list[list[str]]:
+        """첫 화면의 예시 (이름, 눌렀을 때 하는 말)."""
+        return [[name, more[0] if more and now >= AFTERNOON else text] for name, text, *more in self.store.examples[lang]]
+
+    async def sample(self, lang: str, today: date, now: int) -> list[dict | None]:
+        """예시마다 짠 일정. 지금 눌렀을 때와 똑같이 짜고, 답은 쓰지 않는다."""
+        self.watched[lang] = time.monotonic()
+        return await self._sample(lang, today, now)
+
+    async def _sample(self, lang: str, today: date, now: int) -> list[dict | None]:
+        """결과를 바꾸는 것(나서는 시각, 예보, 검색 자료)이 같으면 한 번만 짠다. 짜는 중에 또 물으면 함께 기다린다."""
+        cond, texts = fresh(today, now, lang), [text for _, text in self.examples(lang, now)]
+        key = (lang, *texts, cond.day, cond.start, self.store.forecast_at, len(self.search.vectors))
         if key not in self.samples:
-            async with aclosing(self.handle(Session(fresh(today, 760, lang)), ChatIn(session="first-screen", message=self.store.examples[lang][0][1], lang=lang))) as events:
-                async for name, data in events:
-                    if name == "plan":
-                        self.samples[key] = data["plan"]
-                        break
-        return self.samples.get(key)
+            async def plan() -> list[dict | None]:
+                return [await self._try(text, lang, today, now) for text in texts]
+
+            made = self.samples[key] = asyncio.create_task(plan())
+
+            def settle(t: asyncio.Task) -> None:
+                """짜다가 잘못된 것은 남기지 않는다. 기다리던 사람이 모두 떠난 뒤에 잘못될 수도 있어 일이 끝나는 자리에서 지운다."""
+                if (t.cancelled() or t.exception()) and self.samples.get(key) is t:
+                    del self.samples[key]
+
+            made.add_done_callback(settle)
+            while len(self.samples) > SAMPLES:
+                del self.samples[next(iter(self.samples))]
+        return await asyncio.shield(self.samples[key])  # 기다리던 사람이 창을 닫아도 함께 기다리는 사람의 것은 마저 짠다
+
+    async def keep_samples(self, clock: Callable[[], tuple[date, int]]) -> None:
+        """첫 화면을 연 사람이 기다리지 않게 지금 것과 5분 뒤의 견본을 미리 짜 둔다."""
+        while True:
+            today, now = clock()
+            for lang in [x for x, t in self.watched.items() if time.monotonic() - t < WATCHED]:
+                for t in (now, min(now + GRID, 1439)):
+                    try:
+                        await self._sample(lang, today, t)
+                    except Exception as e:
+                        log.warning("견본을 짜지 못했습니다: %s", e)
+            await asyncio.sleep(5)  # 바뀐 것이 없으면 하는 일이 없다
+
+    async def _try(self, text: str, lang: str, today: date, now: int) -> dict | None:
+        async with aclosing(self.handle(Session(fresh(today, now, lang)), ChatIn(session="first-screen", message=text, lang=lang))) as events:
+            async for name, data in events:
+                if name == "plan":
+                    return data["plan"]
+        return None
 
     # 흐름 ----------------------------------------------------------------
     async def handle(self, sess: Session, inp: ChatIn) -> AsyncIterator[Event]:
@@ -147,16 +191,23 @@ class Agent:
                 yield ev
             yield "done", self._done(sess, t0, lang, "edit")
             return
-        beyond = answers.beyond(inp.message, lang)
-        if beyond and not (p.edits or p.extend or p.fields):  # 예약처럼 할 수 없는 일만 부탁했다
-            p.intent = "chat"
-        plain = not (p.fields or p.edits or p.extend)
+        beyond = answers.beyond(inp.message, lang, bool(old_plan))
+        told_who = not p.edits and not p.extend and not {*p.fields} - {"adults", "children"}
+        plain = not (p.fields or p.edits or p.extend) or bool(beyond) and told_who  # 'share this itinerary with my mom'의 엄마는 함께 가는 사람이 아니다
+        if beyond and (plain or p.intent == "ask"):  # 예약처럼 할 수 없는 일만 부탁했거나 버스로 얼마나 걸리는지 물었다
+            p.intent = "ask" if old_plan and answers.leads(inp.message) in ("cost", "end") else "chat"  # '버스 타고 돌아갈 건데 몇 시에 끝나?'에는 끝나는 시각도 답한다
+        elif p.intent == "chat" and plain and not p.again and answers.service(inp.message) and answers.asking(inp.message):
+            p.intent = "ask"  # '식당 직원이 영어 할 줄 알아?'는 이 서비스에 거는 말이 아니다
+        elif p.intent == "plan" and not old_plan and "stroller_rental" in answers.service(inp.message) and answers.asking(inp.message) and answers.where_kind(inp.message, None) and not re.search(rules.TRIP, inp.message, re.I):
+            p.intent = "ask"  # 'Where can I rent a stroller?'는 일정을 짜 달라는 말이 아니다
         if old_plan and (p.again and plain or p.intent == "ask" and not p.about and re.search(rules.WHY_THESE, inp.message, re.I)):
             async for ev in self._explain(sess, lang, model):
                 yield ev
             yield "done", self._done(sess, t0, lang, "ask")
             return
         if p.intent in ("ask", "chat"):
+            for line in beyond if p.intent == "ask" else []:
+                yield "say", {"text": line, "by": "code"}
             async for ev in self._answer(sess, inp, p, rt, model, lang):
                 yield ev
             yield "done", self._done(sess, t0, lang, p.intent)
@@ -236,13 +287,13 @@ class Agent:
         heads_up = narrate.notice_lines(store, cond, plan, lang)
         if plan["diff"]:
             kind, facts, backup = "change", fact.change_facts(store, cond, plan, lang), []
-            first = changes.tell(store, old_cond, cond, plan, p, rev, lang, bool(told)) + narrate.asked_lines(store, cond, plan, lang)
+            first = changes.tell(store, old_cond, cond, plan, p, rev, lang, bool(told)) + narrate.asked_lines(store, cond, plan, lang) + narrate.uneven_lines(store, cond, plan, lang)
             last = heads_up + care
             if not plan["diff"]["added"]:
                 model = None  # 새로 넣은 곳이 없으면 더 풀어 줄 말도 없다
         else:
             kind, facts, backup = "plan", fact.plan_facts(store, cond, plan, lang), narrate.template_plan(store, cond, plan, lang)
-            first = (changes.other_lines(store, old_plan, plan, lang) if p.other and old_plan else []) + narrate.headline(store, cond, plan, lang, "tomorrow" not in p.notes) + narrate.asked_lines(store, cond, plan, lang)
+            first = (changes.other_lines(store, old_plan, plan, lang) if p.other and old_plan else []) + narrate.headline(store, cond, plan, lang, "tomorrow" not in p.notes) + narrate.asked_lines(store, cond, plan, lang) + narrate.uneven_lines(store, cond, plan, lang)
             last = (heads_up or narrate.tip_lines(store, cond, plan, lang, skip=where)) + care
         async for ev in self._speak(kind, facts, inp.message, lang, model, backup, changes.once(told + first, lang), last):
             yield ev
@@ -252,13 +303,23 @@ class Agent:
         """'폭포 하나 더'에 맞는 곳을 고른다. 지금 일정을 가장 덜 흔들고 가까운 곳을, 실제로 짜 보고 정한다. 고른 곳은 이름을 대고 부탁한 것과 같다."""
         store, plan, had = self.store, sess.plan, {s["id"] for s in sess.plan["stops"]}
         away = {*sess.cond.away, *p.away}
-        spots = [i for i in store.of_kind(p.more) if i not in had and i not in sess.cond.exclude and i not in p.refused and store.places[i]["status"] == "open" and store.region_of(i) not in away]
+        free = next((e for e in p.edits if e["op"] == "swap" and not e.get("to")), None)  # '수족관을 폭포로 바꿔 줘'
+        cond = sess.cond.model_copy(update={k: v for k, v in p.fields.items() if k in ("day", "weather", "children", "indoor_only", "easy_walk", "avoid", "end")})
+        begin = max(plan["start"]["t"], cond.now) if cond.day == cond.today else plan["start"]["t"]
+
+        def unfit(i: str) -> bool:
+            """콕 집어 말한 곳이 아니니 비를 맞거나 걷기 힘들거나 쉬는 곳은 고르지 않는다."""
+            reason = why_not(store, cond, i, plan["start"]["id"], begin, cond.end)
+            return bool(reason) and (reason[0] in FORCED or reason[0] == "wind" or reason[0].startswith("closed"))
+
+        spots = [i for i in store.of_kind(p.more) if i not in had and i not in sess.cond.exclude and i not in p.refused and store.places[i]["status"] == "open" and store.region_of(i) not in away and not unfit(i)]
         if not spots:
+            p.edits = [e for e in p.edits if e is not free]  # 바꿔 넣을 곳이 없으면 있던 곳을 그대로 둔다
             p.notes.append(f"kind:{p.more}")
             return
         regions = set(sess.cond.regions) or {store.region_of(i) for i in had}
         spots.sort(key=lambda i: (store.region_of(i) not in regions, -sess.rel.get(i, 0) - store.places[i]["popularity"]))
-        free = next((e for e in p.edits if e["op"] == "swap" and not e.get("to")), None)  # '수족관을 폭포로 바꿔 줘'
+        eats = lambda out: {s["meal"] for s in out["stops"] if s["meal"]}  # noqa: E731
         leaving, alike, best = {e["id"] for e in p.edits if e["op"] in ("swap", "remove")}, {*store.of_kind(p.more)}, None
         for i in spots[:TRY_KIND]:
             edits = [e | {"to": i} if e is free else e for e in p.edits] + [{"op": "add", "id": i}] * (not free)
@@ -266,11 +327,17 @@ class Agent:
             out, _ = self._plan(rev, sess.rel, plan)
             now_in = {s["id"] for s in out.plan["stops"]} if out.plan else set()
             lost = had - now_in - leaving
-            cost = (i not in now_in, 40 * len(lost) + 60 * len(lost & alike) + 30 * (store.region_of(i) not in regions) + (out.plan["totals"]["travel"] if out.plan else 999))
+            cost = (i not in now_in, p.more == "cafe" and bool(lost), 40 * len(lost) + 60 * len(lost & alike) + 30 * (store.region_of(i) not in regions) + (out.plan["totals"]["travel"] if out.plan else 999))
             if best is None or cost < best[0]:
-                best = cost, edits
+                kept = bool(out.plan) and len(lost) * 2 < len(had - leaving) and eats(plan) <= eats(out.plan)  # 거의 다 버리거나 끼니를 거르면서까지 권하지는 않는다
+                best = cost, edits, i, [s["id"] for s in plan["stops"] if s["id"] in lost] if kept else None
             await asyncio.sleep(0)  # 여러 번 짜는 동안 다른 사람의 차례를 막지 않는다
-        p.edits = best[1]
+        (out_of_plan, costly, _), edits, found, lost = best
+        if p.more == "cafe" and (out_of_plan or costly):  # 잠깐 쉬어 갈 카페 때문에 가려던 곳을 빼지는 않는다. 그래도 가겠다면 이름을 대면 된다
+            p.edits = [e for e in p.edits if e is not free]
+            p.notes.append(f"kind:{p.more if out_of_plan or not lost else ' '.join([found, *lost])}")
+        else:
+            p.edits = edits
 
     def _plan(self, rev: Revision, rel: dict[str, float], old_plan: dict | None) -> tuple[Outcome, list[str]]:
         """일정을 짠다. 바꿔 넣어 달라고 한 곳을 넣을 수 없으면 그 자리에 있던 곳을 되살린다. (결과, 되살린 곳)"""
@@ -359,17 +426,42 @@ class Agent:
         """질문과 인사. 일정은 건드리지 않는다."""
         store, cond, plan, message = self.store, sess.cond, sess.plan, inp.message
         if p.intent == "chat":
-            own = None if answers.beyond(message, lang) or answers.courtesy(message) else model  # 하지 못하는 일과 인사는 정해 둔 말로 답한다
+            own = None if answers.beyond(message, lang, bool(plan)) or answers.courtesy(message) else model  # 하지 못하는 일과 인사는 정해 둔 말로 답한다
             async for ev in self._speak("chat", fact.Facts().finish(), message, lang, own, answers.template_chat(message, lang, plan)):
                 yield ev
             return
         about = list(dict.fromkeys(p.about))
         if not about and not p.missing and re.search(answers.FACILITY["boat"][0], message, re.I):
             about = [i for i, q in store.places.items() if q.get("ferry")]  # 배편을 물었는데 이름이 없으면 배로 가는 곳을 말한 것이다
+        meals = [s["id"] for s in plan["stops"] if s["kind"] == "meal"] if plan else []
+        asks = set(answers.service(message))
+        named = any(m["id"] in {*store.places, *store.restaurants} for m in store.find_names(message))
+        eatery = not named and bool(asks) and "halal" not in asks and bool(re.search(answers.SEEK_EATERY, message, re.I))
+        if not named and ("halal" in asks or eatery):
+            about = []  # '할랄 식당 있어?', '강아지 데려가도 되는 식당 있어?'는 일정에 있는 식당을 두고 하는 말이 아니다
+        dishes = {"meat": ["pork", "beef"]}
+        kinds = [] if about or p.missing else list(dict.fromkeys(x for m in p.mentions if m.kind == "food" and m.role != "avoid" for x in dishes.get(m.value, [m.value])))  # '흑돼지집 어디 있어?'
+        if meals and not eatery and not about and not p.missing and not p.fields and re.search(answers.EATERY, message, re.I) and "halal" not in asks and not re.search(rules.EAT_ASK if not asks else r"추천|recommend|suggest|推荐", message, re.I):
+            about = meals  # '식당에 주차할 수 있어?'의 식당은 일정에 있는 곳이다
         extra = self._why_absent(cond, plan, about, lang) if plan else []
-        if plan and not p.missing:
+        lead = answers.leads(message) if plan and not about and not p.missing else ""
+        if not about and not p.missing and not (asks and (eatery or kinds)):
+            told, ids = ([], []) if lead == "end" or lead == "cost" and "parking" not in asks else answers.service_answer(store, plan, message, lang)
+            if not lead and not told:
+                told, ids = answers.cafe_answer(store, cond, plan, message, lang)
+            if told and lead == "cost":  # '주차비 포함해서 전부 얼마야?'
+                told = [*answers.plan_answer(store, cond, plan, message, [], lang)[0], pick(("이 금액에 주차비는 들어 있지 않습니다.", "This does not include parking.", "这个金额不包括停车费。"), lang), *told]
+            elif told and lead:  # '비 오면 유모차 괜찮아?'
+                told = [*hints.if_rain(store, cond, plan, sess.rel, lang), *told]
+            if told:
+                for line in told:
+                    yield "say", {"text": line, "by": "code"}
+                if ids:
+                    yield "sources", {"items": [self._source(i) for i in ids[:3]]}
+                return
+        if plan and not p.missing and (lead or not kinds or not re.search(answers.FIND, message, re.I)):
             told, ids = answers.plan_answer(store, cond, plan, message, about, lang, extra, sess.was)
-            if not about and re.search(answers.IF_RAIN, message, re.I):
+            if lead == "rain":
                 told, ids = hints.if_rain(store, cond, plan, sess.rel, lang), []
             if told:
                 sess.topic = ids[:1] or sess.topic
@@ -388,30 +480,64 @@ class Agent:
                 yield "say", {"text": line, "by": "code"}
             yield "sources", {"items": [self._source(i) for i in likes]}
             return
-        view = cond.model_copy(update={k: v for k, v in p.fields.items() if k in ("day", "weather", "children", "interests", "regions", "food", "food_at", "food_avoid", "indoor_only", "easy_walk", "avoid")})
-        food = bool(p.fields.keys() & {"food", "food_at"}) or "yes" in (p.fields.get("lunch"), p.fields.get("dinner")) or bool(re.search(rules.EAT_ASK, message, re.I))
-        ids = about or ([] if food else self._look(view, p, ranked, message))
+        view = cond.model_copy(update={k: v for k, v in p.fields.items() if k in ("day", "weather", "children", "interests", "regions", "food", "food_at", "food_avoid", "indoor_only", "easy_walk", "avoid")} | {"black_pork": ["lunch", "dinner"] if re.search(rules.BLACK_PORK, message, re.I) else []})
+        if "food" in p.fields and "food_at" not in p.fields:  # 이번에 물은 음식이 앞서 정한 끼니별 음식보다 앞선다
+            view = view.model_copy(update={"food_at": {}})
+        if kinds and not p.fields.keys() & {"food", "food_at"}:
+            view = view.model_copy(update={"food": kinds, "food_at": {}})
+        food = about is not meals and not (about and asks) and bool(p.fields.keys() & {"food", "food_at"} or "yes" in (p.fields.get("lunch"), p.fields.get("dinner")) or kinds or eatery or re.search(rules.EAT_ASK, message, re.I))
+        why = answers.where_kind(message, p.fields.get("weather"))
+        ids = about or ([] if food else self._look(view, p, ranked, why, {s["id"] for s in plan["stops"]} if plan and why == "any" else set()))
+        fixed = bool(why) and bool(ids) and not about and not (why == "any" and any(m.kind == "taste" for m in p.mentions))  # 프로그램이 까닭까지 대어 답한다
+        first: list[str] = answers.where_lines(store, ids, why, lang) if fixed else []
         if food:
             base = (cond.finish or cond.start_place) if not plan or re.search(roles.INN, message, re.I) else plan["stops"][-1]["id"]  # '숙소 근처 맛집'
             meals = meal_options(store, view.model_copy(update={"lunch": "yes", "dinner": "yes"}), base, set(), {"lunch", "dinner"})
+            fixed = eatery
+            wish = list(dict.fromkeys(x for m in ("lunch", "dinner") for x in wished(view, m)))
+            served = [o for o in meals if {*wish} & {*store.restaurants[o.node]["tags"]}]
+            if wish and not served:
+                first = [changes.no_food_line(wish, lang)]
+            meals = served if wish and not about else served or meals  # 흑돼지를 물었으면 고기국수집을 권하지 않는다
             ids = [*ids, *[i for i in dict.fromkeys(o.id.split("#")[0] for o in sorted(meals, key=lambda o: -o.value)) if i not in ids][:3]]
+            if wish and not about:  # 음식을 대고 물었으면 어디서 얼마에 언제 먹을 수 있는지를 자료에서 읽어 답한다
+                fixed, first = True, first or answers.eat_lines(store, ids, lang)
+            elif eatery:
+                first = answers.template_ask(store, view, message, [], ids, [], lang)
+            first += [answers.eatery_facility_line(message, lang)] * eatery
         sess.topic = ids[:1]
         yield "step", {**found, "ms": ms(t)}
-        if not ids or about and answers.place_answer(store, view, plan, message, about, extra, lang):
+        if fixed or not ids or about and answers.place_answer(store, view, plan, message, about, extra, lang):
             model = None  # 자료에 답이 그대로 적혀 있거나 아예 없는 물음은 모델에 맡기지 않는다
-        async for ev in self._speak("ask", fact.ask_facts(store, view, plan, ids, extra, lang), message, lang, model, answers.template_ask(store, view, message, about, ids, extra, lang, plan)):
+        told, empty, called = False, False, [store.name(i, lang) for i in ids]
+        async for ev in self._speak("ask", fact.ask_facts(store, view, plan, ids, extra, lang), message, lang, model, [] if fixed else answers.template_ask(store, view, message, about, ids, extra, lang, plan), first):
+            if ev[0] == "say":
+                if empty:
+                    continue  # 답이 없다고 한 뒤에 덧붙인 말은 물음과 상관이 없다
+                text = ev[1]["text"]
+                empty = ev[1]["by"] == "model" and bool(re.search(answers.NO_ANSWER, text, re.I)) and not any(n in text for n in called)
+                if empty and told:
+                    continue
+                if empty:
+                    ev = "say", {"text": answers.unknown_line(lang), "by": "code"}
+                told = told or not empty
             yield ev
-        if ids:
+        if ids and (told or about):  # 답하지 못했으면 상관없는 곳의 사진을 붙이지 않는다
             yield "sources", {"items": [self._source(i) for i in ids[:3]]}
 
-    def _look(self, view: Conditions, p: Parsed, ranked: list[dict], message: str) -> list[str]:
-        """이름을 대지 않은 물음에 답할 장소. 갈 곳을 찾는 말도 아니고 맞는 글도 없으면 비워 둔다."""
-        store, region = self.store, set(p.fields.get("regions") or [])
+    def _look(self, view: Conditions, p: Parsed, ranked: list[dict], why: str, seen: set[str]) -> list[str]:
+        """이름을 대지 않은 물음에 답할 장소. 갈 곳을 찾는 말도 아니고 맞는 글도 없으면 비워 둔다. why는 answers.where_kind의 값, seen은 이미 일정에 있어 권하지 않을 곳이다."""
+        store = self.store
+        region = set(p.fields.get("regions") or [store.region_of(m.value) for m in p.mentions if m.kind == "town" and m.role in ("from", "other")])  # '西归浦有什么好玩的？'
         known = len({r["score"] for r in ranked}) > 1  # 물음의 말이 나오는 곳이 있다
-        if not known and not re.search(answers.FIND, message, re.I):
+        if not known and not why:
             return []
-        fits = lambda q: (not region or q["region"] in region) and not misfit(view, q) and not ("weather" in p.fields and spoiled(store, view.weather, view.day, q)) and not store.closed_reason(q, view.day)  # noqa: E731
-        rows = [(r["score"] if known else place_value(view, store.places[r["id"]], 0.5), r["id"]) for r in ranked if fits(store.places[r["id"]])]
+        bare = why and not any(m.kind == "taste" for m in p.mentions)  # 취향을 말하지 않았으면 '바람'이나 '좋아' 같은 말이 소개에 나오는 곳이 앞서지 않게 한다
+        if why == "any" and not region and seen:
+            region = {store.region_of(i) for i in seen}
+        apt = {"rain": lambda q: q["rain"] == "fine", "wheelchair": answers.wheelchair_ok, "stroller_rental": lambda q: q.get("stroller_rental") in ("yes", "free")} | dict.fromkeys(("wind", "cold", "hot"), lambda q: q["setting"] == "indoor")
+        fits = lambda q: (not region or q["region"] in region) and q["id"] not in seen and not misfit(view, q) and apt.get(why, bool)(q) and not ("weather" in p.fields and spoiled(store, view.weather, view.day, q)) and not store.closed_reason(q, view.day)  # noqa: E731
+        rows = [(r["score"] if known and (not bare or why == "rain") else place_value(view, store.places[r["id"]], 0.5), r["id"]) for r in ranked if fits(store.places[r["id"]])]
         return [i for _, i in sorted(rows, key=lambda x: (-x[0], x[1]))[:3]]
 
     def _why_absent(self, cond: Conditions, plan: dict, about: list[str], lang: str) -> list[str]:

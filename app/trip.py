@@ -18,6 +18,7 @@ LINGER = 15  # 첫 장소 앞에서 이보다 오래 기다리게 되면 그만�
 POOL = 16  # 계산에 넣는 관광지 수
 FORCED = ("rain", "indoor_only", "partly", "steps", "avoid", "kids")  # 권하지는 않지만 꼭 가겠다고 하면 넣는 까닭
 CULTURE = {"museum", "gallery", "media-art"}
+ROOM = 120  # 두 시간이나 비면 뒤로 미뤄 둔 곳이라도 넣는다
 GREEN_WALK = {"oreum", "forest", "coast"}
 
 
@@ -137,6 +138,11 @@ def misfit(cond: Conditions, p: dict) -> str | None:
     return "kids" if cond.children and p["kids_fit"] == 0 else None
 
 
+def second_best(cond: Conditions, p: dict) -> int:
+    """이름을 대지 않았다면 뒤로 미룰 곳. 1은 걷기 불편한 사람에게 걷기 힘든 구간이 있는 곳, 2는 당장 오늘내일인데 예약해야 들어가는 곳이다."""
+    return 2 if p["reservation"] == "required" and (cond.day - cond.today).days <= 1 else int(cond.easy_walk and p["walking"] != "easy")
+
+
 def show_of(p: dict) -> tuple[int, int] | None:
     """정각에 상영이나 해설을 시작하는 곳이면 (몇 분마다, 몇 분 먼저 들어가는지)."""
     return (p["show"]["every"], p["show"]["early"]) if p.get("show") else None
@@ -179,8 +185,8 @@ def why_not(store: Store, cond: Conditions, pid: str, node: str, t0: int, t1: in
 
 
 def wished(cond: Conditions, meal: str) -> list[str]:
-    """그 끼니에 먹고 싶다고 한 음식. 끼니를 밝혀 말한 것이 먼저다."""
-    return cond.food_at.get(meal) or cond.food
+    """그 끼니에 먹고 싶다고 한 음식. 끼니를 밝혀 말한 것이 먼저다. 흑돼지는 음식점 자료에 따로 적혀 있다."""
+    return ["black-pork" if meal in cond.black_pork and x == "pork" else x for x in cond.food_at.get(meal) or cond.food]
 
 
 def meals_needed(store: Store, cond: Conditions, t0: int, t1: int, done: list[dict], ahead: list[dict] = []) -> set[str]:
@@ -251,7 +257,7 @@ def make_options(store: Store, cond: Conditions, rel: dict[str, float], node: st
         want = cond.stay.get(pid, 0)
         if want:  # 머물 시간을 말했으면 그만큼. 다 넣지 못할 때만 줄인다
             durations, long = [want, *(d for d in durations if d < want)], want
-        opt = Option(pid, "place", value, tuple(dict.fromkeys(durations)), long, windows, store.cost(pid, cond.adults, cond.children, cond.day), usual, p["category"], "", asked, frozenset(p["interests"]), show_of(p), want)
+        opt = Option(pid, "place", value, tuple(dict.fromkeys(durations)), long, windows, store.cost(pid, cond.adults, cond.children, cond.day), usual, p["category"], "", asked, frozenset(p["interests"]), show_of(p), want, 0 if asked or pid in stay else second_best(cond, p))
         near = 0 if regions else store.minutes(node, pid) * 0.006
         ranked.append((value - near + (2 if asked or pid in stay else 0), opt))
     ranked.sort(key=lambda x: -x[0])
@@ -277,7 +283,7 @@ def meal_options(store: Store, cond: Conditions, node: str, keep: set[str], meal
             if cond.seat.get(rid, meal) != meal or not asked and not edible(store, cond, rid, meal):
                 continue
             wish = set(wished(cond, meal))
-            value = 0.55 * (1.0 if wish & tags else 0.15 if wish else 0.6) + 0.25 * kids + 0.20 * cheap
+            value = 0.55 * (1.0 if wish & tags else 0.4 if "black-pork" in wish and "pork" in tags else 0.15 if wish else 0.6) + 0.25 * kids + 0.20 * cheap
             a, b = meal_hours(cond, meal, asked, sharp)
             windows = tuple((max(a, o), min(b, last), c) for o, last, c in base if max(a, o) <= min(b, last))
             if windows:
@@ -375,18 +381,48 @@ def _by_order(pb: Problem, order: list[tuple[str, str]], done: list[dict]) -> tu
     return solve(pb) or [], not ask
 
 
+def _choose(pb: Problem, order: list[tuple[str, str]], done: list[dict]) -> tuple[list[Stop], bool]:
+    """뒤로 미뤄 둔 곳 없이 먼저 풀고, 그러면 한 곳 더 들를 만큼 시간이 비거나 끼니를 놓칠 때만 그런 곳까지 넣어 다시 푼다."""
+    every, best, bare, full = pb.options, None, set(), False
+    for step in sorted({0, *(o.second for o in every)}):
+        pb.options = [o for o in every if o.second <= step and (not full or not o.second or bare & o.tags)]  # 시간이 다 찼으면 채우지 못한 취향에 맞는 곳만 더 본다
+        stops, kept = _by_order(pb, order, done)
+        last = stops[-1] if stops else None
+        spare = pb.end - last.end - (pb.store.minutes(last.opt.node, pb.finish) if pb.finish else 0) if last else pb.end - pb.start
+        full = bool(stops) and kept and spare < ROOM and pb.meals <= {s.opt.meal for s in stops}
+        bare = {t for t in pb.cover if not any(t in o.tags for o in pb.options)}  # 보고 싶다고 했는데 지금 후보로는 채울 수 없는 취향
+        if best is None or len(bare) < len(best[4]) or bare == best[4] and not best[5] and spare < best[0]:
+            best = spare, stops, kept, pb.order, bare, full
+        if full and not any(o.second > step and bare & o.tags for o in every):
+            break  # 무릎이 안 좋아도 바다가 보고 싶다면, 바다는 걷기 힘든 구간이 조금 있는 곳에서라도 보여 준다
+    pb.options, pb.order = every, best[3]
+    return best[1], best[2]
+
+
 def make_plan(store: Store, cond: Conditions, rel: dict[str, float], ch: Change | None = None) -> Outcome:
     """조건에 맞는 일정을 만든다. ch가 있으면 앞 일정에서 이미 다녀온 곳은 그대로 두고, 남은 방문도 되도록 덜 바꾼다.
 
     먹고 싶다고 한 시각은 그대로 지켜 보고, 그러면 그 끼니나 꼭 갈 곳을 넣을 수 없을 때만 조금 앞뒤로 늘려 다시 짠다.
     """
     ch = ch or Change()
-    out = _make(store, cond, rel, ch, bool(cond.meal_at))
+    out = _served(store, cond, rel, ch, bool(cond.meal_at))
     if cond.meal_at and (not out.plan or out.plan["no_meal"] or any(u["code"] == "clash" for u in out.unmet)):
-        loose = _make(store, cond, rel, ch, False)
+        loose = _served(store, cond, rel, ch, False)
         score = lambda o: (len(o.plan["no_meal"]) + len(o.unmet)) if o.plan else 99  # noqa: E731
         return loose if score(loose) < score(out) else out
     return out
+
+
+def _served(store: Store, cond: Conditions, rel: dict[str, float], ch: Change, sharp: bool) -> Outcome:
+    """먹고 싶다는 음식을 내는 곳을 넣을 수 없으면, 까닭 없이 다른 음식점으로 바꾸지 않고 앞서 고른 음식점을 지킨다."""
+    out = _make(store, cond, rel, ch, sharp)
+    if not (ch.old and ch.keep and out.plan):
+        return out
+    eat = {s["meal"]: s["id"] for s in out.plan["stops"] if s["meal"] and s["status"] == "todo"}
+    other = {m for m, i in eat.items() if wished(cond, m) and i not in cond.must and not {*wished(cond, m)} & {*store.restaurants[i]["tags"]}}
+    if not other & {s["meal"] for s in ch.old["stops"] if s["id"] not in eat.values()}:
+        return out
+    return _make(store, cond.model_copy(update={"food": [], "food_at": {m: cond.food_at.get(m) or cond.food for m in ("lunch", "dinner") if m not in other}}), rel, ch, sharp)
 
 
 def _make(store: Store, cond: Conditions, rel: dict[str, float], ch: Change, sharp: bool) -> Outcome:
@@ -423,14 +459,14 @@ def _make(store: Store, cond: Conditions, rel: dict[str, float], ch: Change, sha
         stops = (_in_place(store, pb, left, ch.swaps) if still and left else None) or []
         kept = bool(stops) and in_order(cond.order, [s.opt for s in stops])
         if not kept:
-            stops, kept = _by_order(pb, cond.order, done)
+            stops, kept = _choose(pb, cond.order, done)
     placed = lambda: {s.opt.node for s in stops}  # noqa: E731
     lost = {m for m in todo.must if m not in placed()}
     if limit is not None and lost & {o.node for o in options}:
         # 끝내 넣지 못한 곳의 몫으로 떼어 둔 돈을 풀고 다시 고른다
         pb.options = [o for o in options if o.node not in lost]
         pb.limit = max(purse, must_cost(pb.options))
-        stops, kept = _by_order(pb, cond.order, done)
+        stops, kept = _choose(pb, cond.order, done)
     if not stops and not done:
         return Outcome(None, pb, unmet)
     unmet += [{"id": m, "code": "clash", "params": {}} for m in todo.must if m not in placed() | {u["id"] for u in unmet}]

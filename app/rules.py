@@ -189,7 +189,7 @@ EN_FOLK = r"(?:blokes|guys|girls|lads|ladies|women|men|people|pax|persons|friend
 NO_KIDS = rf"(?:{KO_KID})(?:들)?\s*(?:은|는|이|가|을|를)?\s*(?:빼고|말고|안\s*(?:가|와|오|간)|못\s*(?:가|와|오|간)|두고|없이|맡기)|어른(?:들)?(?:만|끼리)|\b(?:without|leav(?:e|ing)) the (?:kids|children)\b|\b(?:kids?|children) (?:aren'?t|are not|isn'?t|won'?t be|can'?t) (?:com|join)|\b(?:just|only) (?:the |us )?(?:adults|grown[- ]?ups)\b|(?:孩子|小孩|宝宝)们?[^，。]{{0,3}}(?:不去|不来|留在)|只有大人|就大人"
 JOINED = [  # 일정을 짠 뒤에 사람이 늘었다는 말
     rf"(?:(?P<kid>{KO_KID})|친구|동료|동생|언니|누나|오빠|어른|일행)도\s*(?P<n>{KO_N})\s*(?:명|사람|분)?\s*(?:이|을|를)?\s*(?:같이|함께|데리고|데려|가(?!\s*(?:봤|본))|간|갈|와|온|올)",
-    rf"(?P<kid>{KO_KID})?(?:가|이|도)?\s*(?P<n>{KO_N})\s*(?:명|사람|분)\s*(?:이|가|을|를)?\s*(?:더(?!\s*(?:없|안))|추가|합류|늘)",
+    rf"(?P<kid>{KO_KID})?(?:가|이|도)?\s*(?P<n>{KO_N})\s*(?:명|사람|(?<!\d)(?<!\d\s)분)\s*(?:이|가|을|를)?\s*(?:더(?!\s*(?:없|안))|추가|합류|늘)",
     rf"\b(?P<n>{EN_N}|another)\s+(?:more\s+|extra\s+)?(?:(?P<kid>{EN_KID})|person|people|adults?|friends?|guests?)\b[^.!?]{{0,14}}\b(?:join|com(?:e|ing)|tagging)",
     rf"\b(?P<n>{EN_N}) more (?:(?P<kid>{EN_KID})|person|people|adults?|friends?|guests?)\b",
     rf"(?:多了?|又(?:来|多)了?|再?加|新来了?)\s*(?P<n>{ZH_N})\s*(?:个|位|名)\s*(?:(?P<kid>{ZH_KID})|人|朋友|大人|同事)",
@@ -329,7 +329,7 @@ def _kids(text: str, low: str, going: bool = False) -> int | None:
         return sum(num(n) if n else 1 for n, _ in old)  # 'a 5-year-old'
     small = [num(x) for x in re.findall(rf"({ZH_N})岁(?!以|了?的?(?:老|妈|爸|爷|奶|外|大人))", text)]
     if small and all(y < 16 for y in small) and re.search(rf"{ZH_KID}|带", text):
-        return max(len(small), 2 if re.search("俩|两个", text) else 1)
+        return max(len(small), 2 if re.search(rf"(?:俩|两个)\s*(?:\S{{0,3}}岁的?)?\s*(?:{ZH_KID})|(?:{ZH_KID})俩", text) else 1)
     m = re.search(rf"({ZH_N}|俩)\s*(?:个|位|名)?\s*{ZH_KID}", text)
     if m:
         return 2 if m.group(1) == "俩" else num(m.group(1))
@@ -522,20 +522,38 @@ INTEREST_WORDS = {
     "photo": r"사진|필카|필름\s*카메라|출사|인생\s*샷|인증\s*샷|포토|인스타|(?<!일)찍(?=을|기|고|으|어)|\b(?:photos?|pictures|pics|photogenic|instagram(?:mable)?)\b|拍(?=照|山茶|花|海|日[出落]|夕阳|风景|美|点|些|几)|打卡|出片|照相|影相|靓相",
     "activity": r"체험|액티비티|액티|놀거리|카트|짚\s*라인|서핑|몸\s*(?:쓰|을\s*쓰|으로)|뛰어\s*놀|스릴|\bclimb(?= something| stuff)|\b(?:activit(?:y|ies)|hands-on|experiences?|rides?|kart(?:ing)?|thrill(?:s|ing)?|adrenaline|sporty|sports?|active|zip ?lin\w+|surf(?:ing)?)\b|体验|活动|卡丁|刺激|赛车|疯跑|放电|运动",
     "hiking": r"오름(?!\s*(?:티|센터))|등산|산행|트레킹|산길|오르막|산\s*타|\b(?:hik(?:e|es|ing)|hill ?walk\w*|climbing|oreums?|trek(?:king)?|summit|crater|uphill|walking boots)\b|爬(?:个|座|一)?[^，。]{0,2}山|爬[^，。]{0,3}火山|汉拿山|徒步|登山",
-    "walk": r"산책|(?<!씩\s)(?<!씩)걷(?!었습|었어|어서\s*모)|걸을|걸으|걸어\s*다니|거닐|올레길|\b(?:stroll\w*|walks?|walking|wander\w*)\b|散步|走走|走路(?!又|要|不|很|有|得|都|会|慢)",
+    "walk": r"산책|(?<!씩\s)(?<!씩)걷(?!었습|었어|어서\s*모)|걸을|걸으|걸어\s*다니|거닐|올레길|\b(?:stroll(?!er)\w*|walks?|walking|wander\w*)\b|散步|走走|走路(?!又|要|不|很|有|得|都|会|慢)",
     "sea": r"바다|바닷가|바닷|해변|해안|오션|모래사장|백사장|해수욕|\b(?:sea|ocean|beach(?:es)?|coast(?:al)?|seaside|waves)\b|海边|大海|海滩|看海|沙滩|海景|片海|(?<![上青])海(?!鲜|女|南|报|关|拔|带)",
     "nature": r"자연(?!사|유산)|풍경|경치|숲|나무(?!늘보)|공기\s*좋|폭포|들판|\b(?:nature|scenery|scenic|landscapes?|forests?|woods|trees|outdoorsy|waterfalls?|greenery)\b|自然(?!史|遗产)|风景|森林|林子|瀑布",
     "healing": r"힐링|조용|한적|멍\s*때|멍때|바람\s*(?:이나|좀)?\s*쐬|쉬었다|푹\s*쉬|쉬고\s*싶|\b(?:relaxing|quiet|peaceful|calm|unwind|chill)\b|安静|放松|治愈|发呆|发发呆|吹吹风|清静|歇(?:歇|会)",
 }
 FOOD_WORDS = {
-    "pork": r"흑돼지|돼지\s*고기|돼지|돈가스|돈까스|삼겹살|오겹살|고기집|고깃집|\b(?:black pork|pork|bbq|bacon|ham)\b|黑猪肉?|猪肉|烤肉",
+    "pork": r"흑돼지|돼지\s*고기|돼지|돈가스|돈까스|삼겹살|오겹살|고기집|고깃집|\b(?:black pork|pork|bbq|bacon|ham)\b|黑猪肉?|猪肉|猪排|烤肉",
     "seafood": r"비린\s*(?:거|걸|것|음식|내)|\bfish(?= (?:lunch|dinner|restaurant|place|meal|stew))|해산물|해물|전복|갈치|고등어|옥돔(?!\s*좀\s*사)|생선|새우|횟집|물회|초밥|문어|오징어|성게|(?<![가-힣])회(?:를|가|랑|나|\s*(?:먹|한)|덮밥|센터)|조개|\b(?:seafood|abalone|fish dish|shrimps?|prawns?|crabs?|shellfish|sashimi|sushi|squid|octopus)\b|海鲜|鲍鱼|带鱼|虾|螃蟹|贝类|生鱼片|刺身",
     "noodle": r"국수|칼국수|냉면|(?<!이)(?<!기)라면(?!\s*(?:환장|사족|껌뻑|뭐든|무조건|다\s*좋|정말\s*좋|좋아))|밀가루|(?<![가-힣])면(?=은|을|이|도|\s*(?:말고|요리|종류))|\b(?:noodles?|ramen|pasta)\b|面条|汤面|拉面|冷面|面食|吃(?:点|碗)?面(?!包)|碗面(?!包)",
     "vegetarian": r"채식|비건|사찰\s*음식|\b(?:vegetarians?|vegans?|veggie|pure veg|no meat|meat[- ]free|plant[- ]based)\b|素食|吃素|吃斋|茹素|全素",
     "chicken": r"닭(?!볶음탕집)|치킨|통닭|\bchicken\b|鸡肉|炸鸡|(?<!汤)鸡(?!蛋)", "beef": r"소고기|쇠고기|한우|\b(?:beef|steak)\b|牛肉|韩牛|(?<=吃)牛(?!奶|岛|角)",
     "meat": r"(?<![가-힣])고기(?!\s*국수)|\bmeat\b|(?<![猪牛鸡羊黑烤])肉",
 }
-RELAXED = r"급할\s*(?:건|거|것|게|일)[^.!?]{0,8}없|서두(?:를|르)[^.!?]{0,8}(?:없|않|말)|\b(?:no hurry|not in a (?:hurry|rush))\b|여유(?:롭|있|를)|느긋|천천히|쉬엄|널널|널럴|살살|숨\s*돌|무리(?:하지|\s*안)|한두\s*(?:곳|군데)만?|두어\s*(?:곳|군데)(?:만|\s*정도만)|(?:여기저기|이곳저곳|바쁘게|빡빡)[^.!?]{0,14}(?:싫|질색|별로|말고|부담)|\b(?:relaxed|slow(?:ly|er)?|slow down|easy[- ]?going|take it easy|no rush|not? (?:too )?(?:busy|packed|rushed)|leisurely|laid[- ]back|chilled)\b|轻松|悠闲|悠着|慢慢|太赶了|(?:不|别)[^，。]{0,3}(?:赶|急)|一两个(?:地方|景点)|不(?:要|想)走马|随便(?:看看|逛逛|走走)"
+RELAXED = r"급할\s*(?:건|거|것|게|일)[^.!?]{0,8}없|서두(?:를|르)[^.!?]{0,8}(?:없|않|말)|\b(?:no hurry|not in a (?:hurry|rush))\b|여유(?:롭|있|를)|느긋|천천히|쉬엄|널널|널럴|살살|숨\s*돌|무리(?:하지|\s*안)|한두\s*(?:곳|군데)만?|두어\s*(?:곳|군데)(?:만|\s*정도만)|(?:여기저기|이곳저곳|바쁘게|빡빡)[^.!?]{0,14}(?:싫|질색|별로|말고|부담)|\b(?:relaxed|slow(?:ly|er)?|slow down|easy[- ]?going|take it easy|no rush|not? (?:too )?(?:busy|packed|rushed)|leisurely|laid[- ]back|chilled)\b|轻松|悠闲|悠着|慢慢|(?<![快])慢(?:一)?(?:点|些)|太赶了|(?:不|别)[^，。]{0,3}(?:赶|急)|一两个(?:地方|景点)|不(?:要|想)走马|随便(?:看看|逛逛|走走)"
+TIRED = (  # 다니다 지쳤다는 말. 일정이 있을 때는 천천히 가자는 뜻이다
+    r"(?:힘들(?!면)|지쳤|지쳐|피곤|다리(?:가|도)?\s*아)[^.!?]{0,14}(?:쉬(?!운|울|웠|워)|줄이)|(?:좀|조금|잠깐|이제)\s*쉬(?:고\s*싶|엄|었으면|자|어\s*가)|\b(?:we|i)(?:'re|'m| are| am) (?:\w+ )?(?:tired|exhausted|worn out)\b(?! of (?!(?:all )?(?:the |this )?walking))|\bneed (?:a|some|to) (?:rest|break)\b|累了?[^。！？]{0,8}(?:休息|歇)|想(?:要)?(?:休息|歇)"
+)
+NOT_TIRED_BEFORE = r"(?:(?<![가-힣])(?:안|못)|하나도|별로|전혀)\s*$|\b(?:not|never|no longer|don'?t|doesn'?t|didn'?t|won'?t)\s+(?:\w+\s+)?$|(?:不|没|没有|不太|不怎么|不会|不用|不需要|别)$"  # '하나도 안 힘들어', '我们不累'
+NOT_TIRED = r"\b(?:not|never|no longer)\b|(?:不|没)[^，。！？]{0,2}(?:休息|歇)"  # 지쳤다는 말로 잡힌 자리에 든 부정
+NOT_TIRED_AFTER = r"(?:힘들|피곤하|지치|쉬)지\s*(?:는\s*|도\s*)?(?:않(?!게)|말)|쉬는\s*시간[^.!?]{0,8}(?:줄|빼|없)"
+FINISH_EARLY = (  # 몇 시까지인지는 말하지 않고 일찍 끝내자는 말
+    r"(?<!아침 )(?<!아침에 )일찍(?:감치)?\s*(?:좀\s*)?(?:(?:숙소|호텔|집)\S{0,3}\s*)?(?:들어가(?!는|면)|끝내(?!면)|마치(?!면)|마무리|돌아가(?!면)|복귀|쉬(?:자|러|고\s*싶))|\b(?:head|heading|go|going|get|come) (?:back|home)(?: to (?:the |our )?\w+)? (?:early|earlier|sooner)\b|\b(?:finish|end|stop|wrap (?:it |things )?up)(?: (?:the |our )?(?:day|trip|it|things|today))? (?:early|earlier|sooner)\b|\bcall it a day\b"
+    r"|(?<!不想)(?<!不用)(?:早(?:一?点|些)儿?|提早|提前)(?:回|结束|收工|休息)"
+)
+
+
+def tired(text: str) -> bool:
+    """지쳐서 쉬어 가고 싶다는 말인가. '하나도 안 힘들어'나 'not tired'는 그 반대다."""
+    low = text.lower()
+    return any(not re.search(NOT_TIRED_BEFORE, low[: m.start()]) and not re.search(NOT_TIRED, m.group()) and not re.search(NOT_TIRED_AFTER, low[m.start() : m.end() + 8]) for m in re.finditer(TIRED, low))
+
+
 TOO_PACKED = (  # 지금 일정이 빡빡하다는 불평이나 빡빡하지 않게 해 달라는 말. PACKED보다 먼저 본다
     r"(?:너무|좀|조금|꽤|엄청|많이|일정이|코스가)\s*(?:너무\s*)?(?:빡빡(?!하게|해도)|꽉\s*[찬찼]|바쁘(?!게)|바빠|촘촘(?!하게))|(?:일정이|코스가|곳이|데가|장소가|방문지가)\s*(?:너무\s*)?많(?!이)|(?<!사람이 )(?<!사람 )(?<!돈이 )(?<!차가 )(?<!관광객이 )너무\s*많(?!이)|빡빡(?:하네|하다|하지\s*않|하잖|해요?\s*(?:[.!~]|$)|한\s*(?:것|거|듯))"
     r"|(?:일정|코스|곳|군데|장소|방문지|데|개수)\s*(?:을|를|도|만|정도)?\s*(?:좀\s*|조금\s*|몇\s*개\s*|짧게\s*)*(?:줄여|덜어)|(?:일정|코스)\s*(?:을|를|은|이)?\s*(?:좀\s*|조금\s*|더\s*)*(?:짧게|가볍게|느슨하게|헐렁하게)|^\s*하나만\s*(?:줄여|덜어)|^\s*(?:좀\s*|조금\s*)?(?:줄여|덜어)\s*(?:줘|주)|\b(?:too|a bit|a little|less|not (?:so|too|that)) (?:packed|rushed|busy|full|tight|hectic)\b|\btoo many (?:stops|places|things)\b|\bfewer (?:stops|places)\b|\bmake (?:it|things|the (?:plan|itinerary|day|trip|course|schedule)) (?:a (?:bit|little) |much )?(?:shorter|lighter|easier|slower)\b|\bshorter (?:plan|itinerary|course|schedule)\b|\b(?:it'?s|that'?s|this is) too much\b(?! money)"
@@ -642,6 +660,7 @@ PAST_AFTER = r"^[^!?]{0,14}?\b(?:been to|seen|done) (?:about |like |around )?(?:
 PAST_BEFORE = r"(?:\bbeen to (?:about |like |around |at least )?|\b(?:loved|enjoyed)|어제|저번에?|지난번에?|작년에?|예전에|last (?:time|year|trip),?|yesterday|(?:already|have|we'?ve|i'?ve) (?:been to|did|done|saw|seen|visited)|(?:we|i|me) (?:did|saw|visited|went to|climbed|hiked|toured|explored)|上次|昨天|去年)[^.!?,，。]{0,10}$"
 SIMILAR = r"그런\s*(?:분위기|느낌|곳|데|스타일)|비슷한|^\s*같은\s*(?:곳|데|분위기|느낌)|\b(?:similar|something like|like that|same vibe)\b|那样|类似|差不多的"
 NEAR_AFTER = r"^\s*(?:바로\s*)?(?:옆|근처|주변|가까이)|^\s*(?:的)?(?:隔壁|旁边|附近)|^\s*(?:area|nearby)"
+BLACK_PORK = r"흑\s*돼지|\bblack pork\b|黑猪"
 NEAR_BEFORE = r"(?:\bnear|\bnext to|\bclose to|\baround)\s*(?:the\s+)?$"
 FIRST_THEN = r"^\s*(?:에서|에)\s*[^.!?]{2,30}(?:보고|먹고|먹으면|끝나면)[^!?]{0,24}(?:그때|그\s*(?:다음|뒤|후)|이후)\s*(?:부터|에)"
 SWAP = r"자리에|\bin (?:that|its|this) (?:slot|place)\b|바꿔|바꾸|교체|(?:다른|딴)\s*(?:곳|데|걸|거|장소|식당|집|음식점|밥집)|대신|\b(?:swap|replace|change(?! of plans?\b)|instead|switch)\b|(?:somewhere|something) else|a different (?:one|place|spot|rest\w+)|换成|换掉|换个|换一|替换|改成|改去|改到"
@@ -654,6 +673,8 @@ EAT_ASK = (  # 먹을 곳만 묻는 말
     r"|(?:餐厅|餐馆|饭店|美食|吃饭的地方|好吃的)[^。]{0,6}(?:推荐|哪|有)|(?:推荐|哪里有|附近有)[^。]{0,8}(?:餐厅|餐馆|饭店|美食|好吃的|吃饭的地方)"
 )
 RESTAURANT_ASK = r"추천|알려|찾아|맛집|어디|\b(?:recommend|suggest|where)\b|推荐|哪"
+FOOD_INTO_AFTER = r"^\s*(?:구이|요리|전문)?\s*(?:집|식당|음식점|맛집)?\s*(?:으로|로)\s*(?:좀\s*)?(?:바꿔|바꾸|바꿀|교체|변경)"  # '식당을 흑돼지집으로 바꿔 줘'
+FOOD_INTO_BEFORE = r"\b(?:change|swap|switch|replace)\b[^.!?]{0,40}\b(?:to|for|with)\s+(?:\w+\s+){0,2}$|(?:换成|改成|换为|改为|改吃|换到)(?:一?[家个顿])?$"
 MEAL_CHANGE = r"(?:으로|로)\s*(?:추천|부탁|해|할|하|먹|가|바꿔|바꾸|정|넣)|换成|改成|改吃|\b(?:instead|change|switch)\b"
 MEAL_SWAP = r"바꿔|바꿀|换成|改成|改吃|\b(?:instead|change|switch|swap)\b"
 DISLIKED_KIND = {"museum": "museum", "gallery": "museum", "market": "shopping", "beach": "sea", "oreum": "hiking"}
@@ -668,7 +689,7 @@ KIND = GENERIC | {
     "media-art": r"미디어\s*아트|\bmedia art\b|媒体艺术", "art": r"전시(?:관|회)?|\bexhibition\b|展览|展馆", "heritage": r"유적지?|\bhistoric(?:al)? site\b|古迹|遗址", "park": r"공원|\bpark\b|公园",
 }
 ONE_MORE = (
-    r"(?:{k})\s*(?:쪽|구경|(?:같은|있는|갈\s*만한|볼\s*만한)\s*(?:곳|데))?\s*(?:(?:도|을|를|은|는|이나|나)?\s*(?:(?:하나|한\s*(?:곳|군데|개))(?:만|쯤|정도)?\s*(?:더|추가로)?|더|추가로)|도)\s*(?:좀\s*)?(?:넣(?!지)|추가(?!하지)|끼워|들르|들러|들렀|(?<!도 )(?:가고\s*싶|가\s*보고|보고\s*싶|보러|있으면|갈\s*수|볼\s*수|가자|보자|갈래|볼래))",
+    r"(?:{k})\s*(?:쪽|구경|(?:같은|있는|갈\s*만한|볼\s*만한)\s*(?:곳|데))?\s*(?:(?:도|을|를|은|는|이나|나)?\s*(?:(?:하나|한\s*(?:곳|군데|개))(?:만|쯤|정도)?\s*(?:더|추가로)?|더|추가로)|도)\s*(?:좀\s*)?(?:넣(?!지)|추가(?!하지)|끼워|들르|들러|들렀|(?<!도 )(?:가고\s*싶|가\s*보고|보고\s*싶|보러|있으면|갈\s*수|볼\s*수|가자|보자|갈래|볼래))|(?:{k})\s*(?:도|을|를)?\s*(?:하나|한\s*(?:곳|군데|개))(?:만)?\s*더\s*[.!~]*$",
     r"\b(?:one more|another|an? (?:extra|additional))\s+(?:\w+\s+)?(?:{k})|\b(?:add|include|fit in|squeeze in|fit|squeeze)\s+(?:in\s+)?(?:an?|one|some)\s+(?:\w+\s+)?(?:{k})",
     r"(?:(?:再|多|还想|也想)\S{{0,2}}(?:加|去|看|安排|来|添|逛)|加|添|增加|塞|插)(?:上|入|进)?\s*一?(?:个|家|处|座|片)?\s*(?:{k})",
 )
@@ -724,13 +745,17 @@ ASK = (
     r"|(?:^|[.!?,]\s*|\b(?:and|so|but|also|btw|hi|hey|hello|ok|just wondering)\s*,?\s*)(?:how (?:much|long|far|many|do|is|are|about)|what(?:'s| is| time| are| do)|where(?:'s| is| are| can| do)|when (?:is|are|do|does|can)|why|which|is (?:it|there|the)|are (?:there|the|they)|do (?:i|we|they|you|the|cafes|places|people|\w+s)|does|did (?:i|you)|can i\b|will (?:it|the|there)|would (?:it|the)|should (?:i|we))\b|\bor should (?:we|i)\b|(?:^|[.!?]\s*)is \d|\btell me about\b"
     r"|多少|几点|哪(?:里|个|儿|家|种|边)|为什么|为啥|什么时候|怎么(?:去|走|样|办|买|坐)|可以吗|能不能|有没有|是不是|要不要|吗(?:$|[，。！\s])|呢\s*$|介绍"
 )
-PLEASE = r"(?:면|도)\s*안\s*(?:될까|되나|돼요?\s*\?|되겠)|[가-힣]자(?=[\s.!~ㅋㅎ]*$)|ㄱㄴ|가능할까|\b(?:could|shall) we\b|\bis (?:it )?possible\b|\bcan (?:we|i|you) (?:add|swap|drop|skip|change)\b|(?:换|加|排|去|改|安排)[^，。！？]{0,12}(?:可以|行|好)吗|(?:能不能|可不可以|可以)[^，。！？]{0,3}(?:换|加|排|改|去掉|安排)|(?:짜|추천(?:해)?|넣어|빼|바꿔|고쳐|맞춰|찾아|찾아봐|잡아|채워|미뤄|밀어|늘려|줄여|끼워|나눠|정해|해|붙여|(?<!들여)보내|골라|추려|만들어|부탁)\s*(?:줘|주(?:세요|실|시|셨|라|소|십|면|죠|었)|줄래|달라|드려)|부탁(?:해|드|이|요|할)|빼죠|건너뛰|으면\s*(?:합니다|해요|좋겠)|(?<!말|만)\s*instead\?|\b(?:please|kindly|can (?:we|everything|it all) (?:do|go|have|get|see|be|start|finish|eat|try|stay|leave)|can you|could you|can (?:plan|adjust|do|make|arrange)|i'?d (?:love|like)|we'?d (?:love|like|rather)|let'?s|must let)\b|帮我(?![姐妈爸哥弟妹朋])|给我|安排一下|调(?:整)?一下|就(?:好|行)|想(?!问|知道|说)|呗|吧(?:$|[，。！])"
+PLEASE = r"(?:면|도)\s*안\s*(?:될까|되나|돼요?\s*\?|되겠)|[가-힣]자(?=[\s.!~ㅋㅎ]*$)|ㄱㄴ|가능할까|\b(?:could|shall) we\b|\bis (?:it )?possible\b|\bcan (?:we|i|you) (?:add|swap|drop|skip|change)\b|(?:换|加|排|去|改|安排)[^，。！？]{0,12}(?:可以|行|好)吗|(?:能不能|可不可以|可以)[^，。！？]{0,3}(?:换(?!钱|外币|外汇|韩币|韩元|人民币|美元)|加|排|改|去掉|安排)|(?:짜|추천(?:해)?|넣어|빼|바꿔|고쳐|맞춰|찾아|찾아봐|잡아|채워|미뤄|밀어|늘려|줄여|끼워|나눠|정해|해|붙여|(?<!들여)보내|골라|추려|만들어|부탁)\s*(?:줘|주(?:세요|실|시|셨|라|소|십|면|죠|었)|줄래|달라|드려)|부탁(?:해|드|이|요|할)|빼죠|건너뛰|으면\s*(?:합니다|해요|좋겠)|(?<!말|만)\s*instead\?|\b(?:please|kindly|can (?:we|everything|it all) (?:do|go|have|get|see|be|start|finish|eat|try|stay|leave)|can you|could you|can (?:plan|adjust|do|make|arrange)|i'?d (?:love|like)|we'?d (?:love|like|rather)|let'?s|must let)\b|帮我(?![姐妈爸哥弟妹朋])|给我|安排一下|调(?:整)?一下|就(?:好|行)|想(?!问|知道|说)|呗|吧(?:$|[，。！])"
 WISH = r"싶(?:어|습|음|네|다(?!면)|은데|구)|(?:으|았)면\s*(?:합니다|해요|좋겠)|\b(?:i|we)(?:'d| would) (?:love|like|rather)\b|\bwe want\b|\bi want\b"
-MUSING = r"눌러앉|(?:여기|제주)(?:에서|에|도)?\s*(?:그냥\s*|걍\s*)?살(?:고\s*싶|까|았으면)|(?:집에?|서울|회사)\s*(?:돌아)?가기\s*싫|\bwish (?:i|we) (?:could|lived|didn'?t)\b|\bnever want to leave\b|不想(?:回(?:家|去)|走了|上班)"  # 부탁이 아니라 혼잣말
+MUSING = r"기분(?:이|은|도)?\s*(?:너무\s*|참\s*|정말\s*)?(?:좋|최고|짱)|\b(?:in a (?:good|great) mood|feel(?:ing)? (?:great|good|happy))\b|心情(?:很|真|特别|非常)?好|눌러앉|(?:여기|제주)(?:에서|에|도)?\s*(?:그냥\s*|걍\s*)?살(?:고\s*싶|까|았으면)|(?:집에?|서울|회사)\s*(?:돌아)?가기\s*싫|\bwish (?:i|we) (?:could|lived|didn'?t)\b|\bnever want to leave\b|不想(?:回(?:家|去)|走了|上班)"  # 부탁이 아니라 혼잣말
 ANOTHER = r"하나\s*더\s*(?:짜|만들|추천)|따로\s*(?:하나|짜|만들)|새로\s*(?:하나|짜)|\b(?:a separate one|another one|one more|a new one|do us (?:a|one))\b|(?:另外|再)(?:再)?(?:给|帮)?[^，。]{0,6}(?:排|安排|做|弄|来)(?:一?(?:个|份|条))"  # 지금 일정과 따로 하나 더
 SHIFT = r"미뤄|미루|옮겨|옮기|늦춰|밀어|바꿔|바꾸|변경|고쳐|맞춰|당겨|改到|改成|改为|改从|换到|推迟|延后|挪|\b(?:move|push|shift|postpone|change|switch)\b"
 JUST_ASK = r"비\s*(?:도|가)?\s*(?:와|오나|올까|온대|오니|와요|올지|오나요)\s*[?？]|날씨|몇\s*시|언제|얼마나|how far|is it far|will it (?:rain|be)|(?:what|which) time|\bwhen\b|会下雨|几点|多远|远吗|多久"  # 알아보기만 하는 말
 ANYWHERE = r"제주\s*(?:도)?\s*(?:전체|어디든|한\s*바퀴)|anywhere (?:in|on) jeju|whole island|around the island|环岛|全岛"
+WHERE_GO = (  # 누구와 언제 가는지는 말하지 않고 갈 만한 곳만 묻는 말
+    r"어디\s*(?:를\s*)?(?:가|보)(?:면|야|는\s*(?:게|것이))\s*(?:좋|돼|되|하|재미|괜찮)|어디가\s*(?:좋|괜찮|재미)|(?:갈|볼|놀)\s*만한\s*(?:곳|데)[^.!?]{0,8}(?:어디|있|뭐)|\bwhere (?:should|can|could|do|to) (?:(?:i|we|you) )?(?:go|visit)\b|\bwhat (?:is|are) (?:the |some )?(?:best|good|nice|great) (?:places?|spots?|things)\b|去哪|哪(?:里|儿)[^，。？]{0,3}(?:好|值得|可以(?:去|玩|逛|看))|有(?:什么|哪些)(?:好玩|地方|景点|可以)"
+)
+WHAT_TO_DO = r"어디가\s*(?:제일|가장)|뭐\s*(?:하|보)면\s*(?:좋|재미)|\bwhat else (?:is there|can|could|should)\b|\bwhat (?:should|can|could|to) (?:(?:we|i|you) )?(?:do|see|visit)\b|\b(?:which|what) (?:places?|spots?|attractions?|sights?)\b|(?:哪些|什么)(?:地方|景点)"  # WHERE_GO보다 넓다. 갈래를 물음으로 정한 뒤에 갈 곳을 찾는 말인지 볼 때만 쓴다
 NO_RETURN = r"안\s*(?:돌아|들어)|돌아(?:오|가)지\s*않|don'?t (?:need to|have to|want to|bring us|take us) (?:come|go|get )?\s*back|not (?:coming|going) back|不(?:用|回|需要)[^，。]{0,3}回|不回"
 PLAN = r"추천(?!했|받)|(?:뭐|머)\s*(?:하(?:죠|지|면)|할)|어디\s*(?:갈까|가지|가면\s*좋)|짜\s*(?:줘|주|봐)|하루\s*(?:부탁|보내)|부탁(?:드려|드립|드릴|해요|할게)|코스|일정|계획|루트|동선|(?:갈|볼|놀)\s*만한|\b(?:plan|itinerary|course|route|recommend|suggest|schedule)\b|推荐|安排|规划|行程|路线|计划"
 NOT_FOR_US = r"^\s*(?:place|spot|restaurant|stop)?\s*(?:is|are|'s)?\s*(?:not possible|impossible|no good|won'?t work|doesn'?t work|not (?:an option|suitable|ok))\b"  # 'the lunch place is not possible for us'
@@ -747,4 +772,4 @@ SPEAK = [
 ]
 LAST_DAY = r"체크\s*아웃|퇴실|(?:공항|비행기)[^.!?]{0,8}전에|check(?:ing)?[- ]?out|before (?:the |our |my |going to the )?(?:airport|flight)|退房|走之前|去机场(?:之)?前|上飞机(?:之)?前"  # 떠나는 날에 돌아본다는 말
 SEASON = r"^\s*(?:早安|午安|晚安|早上好|下午好|晚上好|좋은\s*(?:아침|하루|저녁)|good (?:morning|afternoon|evening))|merry christmas|happy (?:new year|holidays)|메리\s*크리스마스|새해\s*복|圣诞快乐|新年快乐|元旦快乐"  # 철 인사
-ABOUT_BOT = r"\bjokes?\b|농담|笑话|(?:깔아|설치해)\s*(?:줘서|주셔서|줬)|처음\s*(?:들어와|써|사용)\s*(?:봤|봅|보)|진짜\s*사람|사람이(?:야|에요|세요|신)|로봇이|챗봇|(?:ai|에이아이)\s*(?:야|예요|인가|세요)|(?:영어|중국어|한국어|일본어)(?:도|로)?\s*(?:돼|되|할\s*(?:수|줄)|가능)|real person|\ba bot\b|are you (?:an? )?(?:ai|human|robot|real)|(?:speak|talk in) (?:english|chinese|korean)|你是(?:机器人|真人|ai|谁)|会(?:说|讲)?(?:中文|英文|韩语|普通话|英语)"
+ABOUT_BOT = r"(?:너는?|넌|당신은?)\s*(?:도대체\s*)?누구|누구(?:세요|신가요|십니까)|\bwho are you\b|\bjokes?\b|농담|笑话|(?:깔아|설치해)\s*(?:줘서|주셔서|줬)|처음\s*(?:들어와|써|사용)\s*(?:봤|봅|보)|진짜\s*사람|사람이(?:야|에요|세요|신)|로봇이|챗봇|(?:ai|에이아이)\s*(?:야|예요|인가|세요)|(?:영어|중국어|한국어|일본어)(?:도|로)?\s*(?:돼|되|할\s*(?:수|줄)|가능)|real person|\ba bot\b|are you (?:an? )?(?:ai|human|robot|real)|(?:speak|talk in) (?:english|chinese|korean)|你是(?:机器人|真人|ai|谁)|会(?:说|讲)?(?:中文|英文|韩语|普通话|英语)"

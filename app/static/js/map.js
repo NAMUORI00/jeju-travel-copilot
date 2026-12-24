@@ -1,4 +1,5 @@
 /** 제주 지도. OpenStreetMap 자료로 미리 만든 해안선과 도로를 인터넷 없이 직접 그린다. */
+import { MARK } from './day.js';
 import { decodeLine, h, hhmm, s } from './util.js';
 
 const K = Math.cos((33.38 * Math.PI) / 180); // 경도 1도의 가로 길이 비율
@@ -7,13 +8,13 @@ const SPOTS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, 
 const pathOf = (pts, close) => `M${pts.map((p) => p.map((n) => n.toFixed(2)).join(' ')).join('L')}${close ? 'Z' : ''}`;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 const pen = document.createElement('canvas').getContext('2d');
-const FONT = '"Noto Sans KR", "Noto Sans SC", "Malgun Gothic", "Microsoft YaHei", sans-serif';
-const R = 15; // 번호 동그라미의 반지름
+const FONT = '"Nanum Gothic", "Noto Sans KR", "Noto Sans SC", "Malgun Gothic", "Microsoft YaHei", sans-serif';
+const R = 14; // 번호 동그라미의 반지름
 const INSET = [112, 68]; // 섬 전체를 보이는 작은 그림의 크기
 
 export class IslandMap {
   constructor(root, app) {
-    Object.assign(this, { root, app, view: null, size: [0, 0], stops: [], hover: null, path: [] });
+    Object.assign(this, { root, app, view: null, size: [0, 0], stops: [], out: [], hover: null, path: [] });
     const { map, places } = app.boot, islands = map.islands.map((i) => pathOf(i.pts.map((p) => world(...p)), true));
     this.land = s('g', { class: 'land' }, islands.map((d) => s('path', { d })));
     this.roads = s('g', { class: 'roads' }, [2, 1].map((c) => s('path', { class: `road${c}`, d: map.roads.filter((r) => r.c === c).map((r) => pathOf(r.pts.map((p) => world(...p)))).join('') })));
@@ -24,12 +25,11 @@ export class IslandMap {
     this.svg = s('svg', { class: 'sea' }, this.land, this.roads, this.route, this.dots, this.names, this.marks);
     this.fits = h('div', { class: 'map-tools' });
     this.zooms = h('div', { class: 'map-tools zoom' });
-    this.key = h('p', { class: 'key' });
     this.island = boxOf(map.islands.filter((i) => i.km2 > 0.5).flatMap((i) => i.pts.map((p) => world(...p))));
     const [x0, y0, x1, y1] = this.island;
     this.here = s('rect');
     this.inset = s('svg', { class: 'inset', width: INSET[0], height: INSET[1], viewBox: `${x0 - 25} ${y0 - 25} ${x1 - x0 + 50} ${y1 - y0 + 50}`, 'aria-hidden': 'true' }, islands.map((d) => s('path', { d })), this.here);
-    root.replaceChildren(this.svg, this.fits, this.zooms, this.key, this.inset, h('a', { class: 'osm', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noreferrer' }, map.attribution));
+    root.replaceChildren(this.svg, this.fits, this.zooms, this.inset, h('a', { class: 'osm', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noreferrer' }, map.attribution));
     this.points = places.map((p) => ({ id: p.id, at: world(p.lng, p.lat), el: s('circle', { r: 3, 'data-id': p.id }) }));
     this.dots.append(...this.points.map((p) => p.el));
     this.fixed = [...map.towns.map((x) => ({ ...x, kind: x.major ? 'city' : 'town' })), { ...map.peak, kind: 'peak' }].map((x) => ({ ...x, at: world(x.lng, x.lat) }));
@@ -39,26 +39,20 @@ export class IslandMap {
   }
 
   setLang() {
-    const { t } = this.app, button = (label, on) => h('button', { type: 'button', onclick: on }, label);
+    const { t } = this.app, button = (text, on, name) => h('button', { type: 'button', 'aria-label': name, onclick: on }, text);
     this.svg.setAttribute('role', 'img');
+    this.svg.setAttribute('tabindex', '0');
     this.svg.setAttribute('aria-label', t.map);
     this.fits.replaceChildren(button(t.fit, () => this.fit()), button(t.whole, () => this.fly(this.island)));
-    this.zooms.replaceChildren(button(t.zoomIn, () => this.zoom(1.5)), button(t.zoomOut, () => this.zoom(1 / 1.5)));
-    this.legend();
+    this.zooms.replaceChildren(button('+', () => this.zoom(1.5), t.zoomIn), button('−', () => this.zoom(1 / 1.5), t.zoomOut));
     this.render();
-  }
-
-  legend() {
-    const { t } = this.app;
-    this.key.replaceChildren(...[this.path.some((l) => !l.back) && h('span', null, h('i'), t.goWay), this.path.some((l) => l.back) && h('span', null, h('i', { class: 'back' }), t.backWay)].filter(Boolean));
-    this.key.hidden = !this.path.length;
   }
 
   // 일정 ------------------------------------------------------------------
   setPlan(plan) {
     const { app } = this;
-    const at = (id) => { const n = app.boot.byId[id]; return world(n.lng, n.lat); };
-    Object.assign(this, { stops: [], path: [], all: [] });
+    const at = (id) => this.place(id);
+    Object.assign(this, { stops: [], path: [], all: [], out: [], hover: null });
     if (plan) {
       const nodes = [plan.start.id, ...plan.stops.map((x) => x.id), ...(plan.finish.id ? [plan.finish.id] : [])], both = plan.finish.id === plan.start.id;
       this.path = nodes.slice(1).map((id, i) => {
@@ -69,12 +63,23 @@ export class IslandMap {
       });
       this.stops = plan.stops.map((x, i) => ({ id: x.id, n: i + 1, at: at(x.id), status: x.status, time: hhmm(x.start), fresh: x.change?.kind === 'new' }));
       this.stops.push({ id: plan.start.id, at: at(plan.start.id), end: both ? 'bothMark' : 'startMark' });
+      this.out = plan.excluded.filter((x) => x.code === 'rain').map((x) => ({ id: x.id, at: at(x.id) }));
       if (plan.finish.id && !both) this.stops.push({ id: plan.finish.id, at: at(plan.finish.id), end: 'endMark' });
     }
     this.route.replaceChildren(...this.path.map((l) => s('path', { class: 'casing', d: pathOf(l.pts) })), ...this.path.map((l) => s('path', { class: ['way', l.back && 'back', l.past && 'past', l.guess && 'guess'].filter(Boolean).join(' '), d: pathOf(l.pts) })));
-    this.legend();
     this.fit();
   }
+
+  /** 바꿀 만한 곳을 글자로 짚고, 지금 가는 곳과 함께 보이게 맞춘다. */
+  setPicks(id, ids) {
+    const at = (x) => this.points.find((p) => p.id === x)?.at ?? this.place(x);
+    this.stops = this.stops.filter((x) => !x.pick);
+    if (!ids.length) { this.render(); return; }
+    this.stops.push(...ids.map((x, i) => ({ id: x, n: MARK[i], at: at(x), pick: true })));
+    this.fly(boxOf([id, ...ids].map(at)));
+  }
+
+  place(id) { const n = this.app.boot.byId[id]; return world(n.lng, n.lat); }
 
   fit() { this.fly(this.all?.length ? boxOf(this.all) : this.island); }
 
@@ -155,6 +160,11 @@ export class IslandMap {
       const id = tap && e.target.closest?.('[data-id]')?.dataset.id;
       if (id && !this.app.boot.hubIds.has(id)) this.app.pick(id);
     };
+    svg.addEventListener('keydown', (e) => {
+      const go = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (go) { const { x, y, k } = this.view; this.moved = true; this.glide({ x: x + go[0] * 80 / k, y: y + go[1] * 80 / k, k }); } else if (e.key === '+' || e.key === '=') this.zoom(1.5); else if (e.key === '-') this.zoom(1 / 1.5); else return;
+      e.preventDefault();
+    });
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
     svg.addEventListener('pointerleave', () => this.point(null));
@@ -181,13 +191,14 @@ export class IslandMap {
     const marks = [], labels = [], shown = (id) => app.picked === id || this.hover === id;
     for (const { st, x: cx, y: cy, from } of spread(this.stops.map((st) => ({ st, from: to(st.at) })))) {
       if (Math.hypot(cx - from[0], cy - from[1]) > 4) marks.unshift(s('path', { class: 'lead', d: `M${from[0]} ${from[1]}L${cx} ${cy}` }), s('circle', { class: 'foot', cx: from[0], cy: from[1], r: 3 }));
-      const kind = ['mark', st.end && 'edge', st.status && st.status !== 'todo' && 'past', shown(st.id) && 'picked'].filter(Boolean).join(' ');
+      const kind = ['mark', st.end && 'edge', st.pick && 'pick', st.status && st.status !== 'todo' && 'past', shown(st.id) && 'picked'].filter(Boolean).join(' ');
       marks.push(s('g', { class: kind, transform: `translate(${cx} ${cy})`, 'data-id': st.id }, st.n ? [s('circle', { r: R }), s('text', { y: 6 }, st.n)] : s('rect', { x: -8, y: -8, width: 16, height: 16 })));
-      labels.push({ id: st.id, x: cx, y: cy, r: st.n ? R : 9, kind: st.end ? 'edge' : 'stop', lead: st.n ? st.time : '', text: st.end ? app.t.list([app.name(st.id), app.t[st.end]]) : app.name(st.id), tail: st.fresh ? app.t.isNew : '', size: 15 });
+      labels.push({ id: st.id, x: cx, y: cy, r: st.n ? R : 9, kind: st.end ? 'edge' : 'stop', lead: st.n && w >= 560 ? st.time : '', text: st.end ? app.t.list([app.name(st.id), app.t[st.end]]) : app.name(st.id), tail: st.fresh ? app.t.isNew : '', size: 15 });
     }
     const other = [this.hover, app.picked].find((id) => id && !inPlan.has(id) && app.boot.byId[id]);
     const extra = other && this.points.find((p) => p.id === other);
     if (extra) { const [cx, cy] = to(extra.at); labels.push({ x: cx, y: cy, r: 5, kind: 'other', text: app.name(other), size: 15 }); }
+    for (const x of this.out) { const [cx, cy] = to(x.at); if (x.id !== other && cx > 0 && cy > 0 && cx < w && cy < hgt) labels.push({ x: cx, y: cy, r: 5, kind: 'out', text: app.t.rainedOut(app.name(x.id)), minor: true, size: 14 }); }
     for (const f of this.fixed) {
       const [cx, cy] = to(f.at);
       if (cx < 0 || cy < 0 || cx > w || cy > hgt || (f.kind === 'town' && k < 0.75)) continue;
@@ -198,12 +209,12 @@ export class IslandMap {
 
     // 섬 전체 그림에서 지금 보는 자리. 섬이 다 보일 때에는 감춘다
     const wholeView = k < 2.2, [x0, y0, x1, y1] = this.island;
-    this.inset.toggleAttribute('hidden', wholeView || w < 300);
+    this.inset.toggleAttribute('hidden', wholeView || w < 560 || hgt < 360);
     const bx = Math.max(x0 - 20, x - w / 2 / k), by = Math.max(y0 - 20, y - hgt / 2 / k);
     for (const [name, v] of Object.entries({ x: bx, y: by, width: Math.max(20, Math.min(x1 + 20, x + w / 2 / k) - bx), height: Math.max(20, Math.min(y1 + 20, y + hgt / 2 / k) - by) })) this.here.setAttribute(name, v);
 
-    const blocked = [this.fits, this.zooms, this.key].map((el) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
-    if (!wholeView && w >= 300) blocked.push([w - INSET[0] - 12, hgt - INSET[1] - 34, INSET[0] + 12, INSET[1] + 34]);
+    const blocked = [this.fits, this.zooms].map((el) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
+    if (!wholeView && w >= 560 && hgt >= 360) blocked.push([w - INSET[0] - 12, hgt - INSET[1] - 34, INSET[0] + 12, INSET[1] + 34]);
     blocked.push([w - 230, hgt - 24, 230, 24]);
     const lines = this.path.flatMap((l) => trail(l.pts.map(to), 9)).filter(([a, b]) => a > 0 && b > 0 && a < w && b < hgt);
     let named = place(labels, [w, hgt], blocked, lines);
@@ -256,7 +267,7 @@ const width = (text, weight, size) => { if (!text) return 0; pen.font = `${weigh
 /** 이름표를 서로 겹치지 않고 길도 되도록 가리지 않는 자리에 놓는다. 앞에 있는 것이 먼저 고르고, 덜 중요한 이름은 겹치면 뺀다. */
 function place(labels, [w, hgt], blocked, lines) {
   const taken = [...blocked, ...labels.filter((l) => !l.minor).map((l) => [l.x - l.r, l.y - l.r, l.r * 2, l.r * 2])];
-  const out = [];
+  const out = [], pins = labels.filter((l) => l.kind === 'stop');
   for (const l of labels) {
     const tw = width(l.text, l.minor ? 400 : 700, l.size) + (l.lead ? width(`${l.lead} `, 400, l.size) : 0) + (l.tail ? width(` ${l.tail}`, 400, l.size) : 0) + 3, th = 19, gap = l.r + 5;
     let best = null;
@@ -266,11 +277,12 @@ function place(labels, [w, hgt], blocked, lines) {
       if (!sx && !l.minor) left = Math.max(5, Math.min(w - tw - 5, left)); // 위나 아래에 놓을 때는 지도 안쪽으로 당긴다
       const box = [left, top, tw, th];
       const beyond = Math.max(0, 4 - box[0]) + Math.max(0, box[0] + tw + 4 - w) + Math.max(0, 4 - box[1]) + Math.max(0, box[1] + th + 4 - hgt);
-      const cost = i * 3 + beyond * 40 + taken.reduce((n, b) => n + overlap(box, b), 0) + (l.minor ? 0 : 12 * lines.filter(([a, b]) => a > box[0] - 2 && a < box[0] + tw + 2 && b > box[1] && b < box[1] + th).length);
-      if (!best || cost < best.cost) best = { cost, box, hit: beyond * 40 + taken.reduce((n, b) => n + overlap(box, b), 0) };
+      const near = l.kind === 'stop' && pins.some((o) => o !== l && Math.hypot(left + tw / 2 - o.x, top + th / 2 - o.y) < Math.hypot(left + tw / 2 - l.x, top + th / 2 - l.y) && Math.hypot(Math.max(left - o.x, 0, o.x - left - tw), Math.max(top - o.y, 0, o.y - top - th)) < o.r + 6) ? 300 : 0; // 다른 번호 곁에 놓으면 그곳의 이름으로 읽힌다
+      const cost = near + i * 3 + beyond * 40 + taken.reduce((n, b) => n + overlap(box, b), 0) + (l.minor ? 0 : 12 * lines.filter(([a, b]) => a > box[0] - 2 && a < box[0] + tw + 2 && b > box[1] && b < box[1] + th).length);
+      if (!best || cost < best.cost) best = { cost, box, hit: near + beyond * 40 + taken.reduce((n, b) => n + overlap(box, b), 0) };
     });
     if (l.minor && (best.cost > 40 || taken.some((b) => overlap([l.x - 26, l.y - 18, 52, 36], b)))) continue;
-    if (l.kind === 'edge' && best.hit > 90 || l.kind === 'stop' && out.length && best.hit > 260) continue; // 겹쳐서 못 읽느니 뺀다. 이름은 같은 번호로 시간표에 있다
+    if (l.kind === 'edge' && best.hit > 90 || l.kind === 'stop' && out.length && best.hit > 160) continue; // 겹쳐서 못 읽느니 뺀다. 이름은 같은 번호로 시간표에 있다
     taken.push(best.box);
     out.push({ ...l, box: best.box });
   }

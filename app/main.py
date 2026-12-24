@@ -33,7 +33,6 @@ log = logging.getLogger("uvicorn.error")
 
 
 KST = timezone(timedelta(hours=9))  # 서버가 어느 나라에 있어도 제주의 날짜와 시각을 쓴다
-AFTERNOON = 840  # 이 뒤에는 첫째 예시를 내일 일정으로 바꿔 보인다
 SAFE = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Permissions-Policy": "geolocation=(), camera=(), microphone=()",
@@ -84,7 +83,7 @@ async def lifespan(app: FastAPI):
                 return
             await asyncio.sleep(30)
 
-    tasks = [asyncio.create_task(warm()), asyncio.create_task(keep_fresh(agent.store))]
+    tasks = [asyncio.create_task(warm()), asyncio.create_task(keep_fresh(agent.store)), asyncio.create_task(agent.keep_samples(lambda: (today(), now())))]
     yield
     for task in tasks:
         task.cancel()
@@ -103,6 +102,8 @@ class Guard:
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
             return await self.inner(scope, receive, send)
+        if any(k == b"transfer-encoding" for k, _ in scope["headers"]):  # 길이를 밝히지 않은 본문은 얼마나 클지 모른다
+            return await JSONResponse({"detail": "length required"}, status_code=411)(scope, receive, send)
         size = next((v for k, v in scope["headers"] if k == b"content-length"), b"0")
         if not size.isdigit() or int(size) > 20_000:
             return await JSONResponse({"detail": "too large"}, status_code=413)(scope, receive, send)
@@ -150,7 +151,7 @@ async def bootstrap(request: Request) -> dict:
         "places": [{**{k: p.get(k) for k in keep}, "source": p["sources"][0]["url"]} for p in s.places.values()],
         "restaurants": [{k: v for k, v in r.items() if k not in ("memo", "hidden")} for r in s.restaurants.values()], "hubs": list(s.hubs.values()), "regions": REGIONS,
         "weather": [{k: w[k] for k in ("id", "ko", "en", "zh")} for w in s.weather.values()], "photos": s.photos, "map": s.map,
-        "examples": {lang: [[name, more[0] if more and now() >= AFTERNOON else text] for name, text, *more in rows] for lang, rows in s.examples.items()}, "defaults": a.view(fresh(today(), now())),
+        "examples": {lang: a.examples(lang, now()) for lang in s.examples}, "defaults": a.view(fresh(today(), now())),
     }
 
 
@@ -209,10 +210,10 @@ class ResetIn(BaseModel):
 
 
 @app.get("/api/sample")
-async def sample(request: Request, lang: Lang = "ko") -> dict | None:
-    """첫 화면에 견본으로 보일 일정."""
+async def sample(request: Request, lang: Lang = "ko") -> list[dict | None]:
+    """첫 화면의 예시마다 미리 짠 일정. 예시 옆에 들르는 곳의 사진을 보이는 데 쓴다."""
     a: Agent = request.app.state.agent
-    return await a.sample(lang, today())
+    return await a.sample(lang, today(), now())
 
 
 @app.get("/api/state")
@@ -231,7 +232,7 @@ async def state(session: str, request: Request) -> dict:
 async def reset(body: ResetIn, request: Request) -> dict:
     a: Agent = request.app.state.agent
     a.sessions.pop(body.session, None)
-    return a.view(a.session(body.session, today(), now(), body.lang).cond)
+    return a.view(fresh(today(), now(), body.lang))
 
 
 @app.get("/photos/{name}")

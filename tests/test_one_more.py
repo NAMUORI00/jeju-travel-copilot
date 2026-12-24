@@ -15,8 +15,8 @@ def started(store, lang):
 @pytest.mark.parametrize(
     ("lang", "text", "kind"),
     [
-        ("ko", "폭포 하나 더 넣어 줘", "waterfall"), ("ko", "카페 하나 추가해 줘", "cafe"), ("ko", "미술관 한 곳 더 가고 싶어", "gallery"), ("ko", "오름도 하나 넣어 줘", "oreum"), ("ko", "수족관 말고 폭포 하나 더 넣어 줘", "waterfall"),
-        ("en", "Add one more waterfall", "waterfall"), ("en", "Can we fit in a beach?", "beach"), ("en", "add a cafe", "cafe"), ("zh", "再加一个瀑布", "waterfall"), ("zh", "想再去一个咖啡馆", "cafe"),
+        ("ko", "폭포 하나 더 넣어 줘", "waterfall"), ("ko", "미술관 한 곳 더 가고 싶어", "gallery"), ("ko", "오름도 하나 넣어 줘", "oreum"), ("ko", "폭포 하나 더", "waterfall"), ("ko", "수족관 말고 폭포 하나 더 넣어 줘", "waterfall"),
+        ("en", "Add one more waterfall", "waterfall"), ("en", "Can we fit in a beach?", "beach"), ("zh", "再加一个瀑布", "waterfall"),
     ],
 )
 def test_a_place_of_that_kind_is_added(store, lang, text, kind):

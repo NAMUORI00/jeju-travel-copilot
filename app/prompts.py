@@ -31,9 +31,9 @@ TASK = {
         "zh": "行程刚刚调整过，[已经说过的话]已说明变化，不要重复。只写一句话：新安排的地点是什么样的地方、为什么适合这位旅客。",
     },
     "ask": {
-        "ko": "[질문]에 [사실]만으로 한두 문장으로 답하세요. 묻지 않은 것은 말하지 마세요. [사실]에 답이 없으면 안내 자료에 없는 내용이라고 하세요.",
-        "en": "Answer the [QUESTION] in one or two sentences using only [FACTS]. Do not add what was not asked. If [FACTS] has no answer, say you do not have that information.",
-        "zh": "只根据[事实]用一两句话回答[问题]，不要说没有问到的内容。[事实]里没有答案时，就说资料中没有这方面的信息。",
+        "ko": "[질문]에 [사실]만으로 한두 문장으로 답하세요. 묻지 않은 것은 말하지 마세요. [사실]에 답이 없으면 '안내 자료에 없는 내용입니다.'라고만 쓰세요.",
+        "en": "Answer the [QUESTION] in one or two sentences using only [FACTS]. Do not add what was not asked. If [FACTS] has no answer, reply exactly: I do not have that information.",
+        "zh": "只根据[事实]用一两句话回答[问题]，不要说没有问到的内容。[事实]里没有答案时，只写“资料中没有这方面的信息。”",
     },
     "chat": {
         "ko": "[말]에 한두 문장으로 답하세요. 제주 여행 일정만 도울 수 있습니다. 다른 부탁이면 제주 여행만 도울 수 있다고 하세요. 예약하거나 전화하거나 나중에 알려 줄 수는 없으니 해 두었다거나 해 주겠다고 하지 마세요. 장소 이름이나 숫자는 쓰지 마세요.",
@@ -56,15 +56,15 @@ LAST = {  # 작은 모델은 마지막에 읽은 말을 가장 잘 따른다
 EXAMPLE = {
     "plan": {
         "ko": (
-            "[사실]\n조건: 4월 9일 금요일, 어른 2명, 지역 서부, 날씨 맑음, 10:00 한빛항 출발\n1. 10:20-11:40 가람정원 (야외): 꽃과 식물\n2. 12:00-12:45 솔잎국수 (점심 식사, 국수)\n3. 13:10-14:30 나래해변 (야외): 바다\n가람정원 설명: 봄꽃을 심은 언덕을 따라 걷는 정원입니다.\n나래해변 설명: 모래가 곱고 물이 얕은 해변입니다.\n마침: 마지막 방문이 14:30에 끝남, 15:00까지 30분 남음\n비용 합계: 42,000원\n\n[이미 한 말]\n꽃과 식물, 바다 위주로 서부에서 2곳을 둘러보는 일정입니다. 마지막 방문은 14:30에 끝납니다.\n\n[말]\n꽃이랑 바다 보고 싶어. 3시까지 짜 줘",
+            "[사실]\n조건: 4월 9일 금요일, 어른 2명, 지역 서부, 날씨 맑음, 10:00 한빛항 출발\n1. 10:20-11:40 가람정원 (야외): 꽃과 식물\n2. 12:00-12:45 솔잎국수 (점심 식사, 국수)\n3. 13:10-14:30 나래해변 (야외): 바다\n가람정원 설명: 봄꽃을 심은 언덕을 따라 걷는 정원입니다.\n나래해변 설명: 모래가 곱고 물이 얕은 해변입니다.\n마침: 마지막 방문이 14:30에 끝남, 15:00까지 30분 남음\n비용 합계: 42,000원\n\n[이미 한 말]\n꽃과 식물, 바다 위주로 서부에서 관광지 2곳을 둘러보고 점심을 먹는 일정입니다. 마지막 방문은 14:30에 끝납니다.\n\n[말]\n꽃이랑 바다 보고 싶어. 3시까지 짜 줘",
             "가람정원은 봄꽃을 심은 언덕을 따라 걷는 곳이라 꽃을 보기 좋습니다. 나래해변은 모래가 곱고 물이 얕아 바다를 가까이에서 즐기기 좋습니다.",
         ),
         "en": (
-            "[FACTS]\nConditions: Friday, April 9, 2 adults, area the west, weather Clear, leaving 10:00 Hanbit Port\n1. 10:20-11:40 Garam Garden (outdoor): flowers and plants\n2. 12:00-12:45 Pine Noodles (lunch, noodles)\n3. 13:10-14:30 Narae Beach (outdoor): the sea\nAbout Garam Garden: A garden walk along a hillside planted with spring flowers.\nAbout Narae Beach: A beach with fine sand and shallow water.\nEnd: the last visit finishes at 14:30, 30 minutes before 15:00\nTotal cost: 42,000 won\n\n[ALREADY SAID]\nThis plan for the west has 2 stops focused on flowers and plants, the sea. The last visit ends at 14:30.\n\n[MESSAGE]\nwe want flowers and the sea, done by 3",
+            "[FACTS]\nConditions: Friday, April 9, 2 adults, area the west, weather Clear, leaving 10:00 Hanbit Port\n1. 10:20-11:40 Garam Garden (outdoor): flowers and plants\n2. 12:00-12:45 Pine Noodles (lunch, noodles)\n3. 13:10-14:30 Narae Beach (outdoor): the sea\nAbout Garam Garden: A garden walk along a hillside planted with spring flowers.\nAbout Narae Beach: A beach with fine sand and shallow water.\nEnd: the last visit finishes at 14:30, 30 minutes before 15:00\nTotal cost: 42,000 won\n\n[ALREADY SAID]\nThis plan for the west has 2 sights focused on flowers and plants and the sea, with lunch on the way. The last visit ends at 14:30.\n\n[MESSAGE]\nwe want flowers and the sea, done by 3",
             "Garam Garden is a walk along a hillside planted with spring flowers, which is what you asked for. Narae Beach has fine sand and shallow water, so it is an easy place to enjoy the sea.",
         ),
         "zh": (
-            "[事实]\n条件：4月9日星期五，大人2位，区域西部，天气晴，10:00 韩光港出发\n1. 10:20-11:40 佳岚花园（户外）: 花草植物\n2. 12:00-12:45 松叶面馆（午餐，汤面）\n3. 13:10-14:30 纳莱海滩（户外）: 大海\n佳岚花园介绍：沿着种满春花的山坡散步的花园。\n纳莱海滩介绍：沙子细、水浅的海滩。\n结束：最后一站14:30结束，距离15:00还有30分钟\n费用合计: 42,000韩元\n\n[已经说过的话]\n西部行程以花草植物、大海为主，共2处。最后一站14:30结束。\n\n[话]\n想看花和海，三点前结束",
+            "[事实]\n条件：4月9日星期五，大人2位，区域西部，天气晴，10:00 韩光港出发\n1. 10:20-11:40 佳岚花园（户外）: 花草植物\n2. 12:00-12:45 松叶面馆（午餐，汤面）\n3. 13:10-14:30 纳莱海滩（户外）: 大海\n佳岚花园介绍：沿着种满春花的山坡散步的花园。\n纳莱海滩介绍：沙子细、水浅的海滩。\n结束：最后一站14:30结束，距离15:00还有30分钟\n费用合计: 42,000韩元\n\n[已经说过的话]\n西部行程以花草植物、大海为主，共2处景点，另安排午餐。最后一站14:30结束。\n\n[话]\n想看花和海，三点前结束",
             "佳岚花园的山坡上种满春花，很适合赏花。纳莱海滩沙子细、水浅，适合在海边慢慢走。",
         ),
     },
