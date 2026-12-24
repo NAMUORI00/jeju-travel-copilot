@@ -662,6 +662,20 @@ GENERIC = {
     "market": r"시장|\bmarket\b|市场", "cave": r"동굴|\bcave\b|洞窟", "waterfall": r"폭포|\b(?:waterfall|falls)\b|瀑布", "beach": r"해수욕장|해변|\bbeach\b|海滩|海边",
     "oreum": r"오름|\boreum\b", "garden": r"식물원|정원|\bgarden\b|植物园|花园", "forest": r"숲|\bforest\b|森林", "theme-park": r"테마파크|놀이공원|\btheme park\b|主题公园",
 }
+# '폭포 하나 더 넣어 줘'처럼 이름은 대지 않고 어떤 곳인지만 밝혀 더 가고 싶다는 말. 장소의 종류나 취향마다 부르는 말이다
+KIND = GENERIC | {
+    "sea": r"바다|바닷가|해안(?:가|도로)?|\b(?:seaside|coast|sea|ocean) ?(?:view|spot|walk|stop)?\b|海(?!鲜|女|苔)", "cafe": r"카페|찻집|커피숍|\b(?:cafe|café|coffee shop|tea house)\b|咖啡[店馆厅]?|茶馆",
+    "media-art": r"미디어\s*아트|\bmedia art\b|媒体艺术", "art": r"전시(?:관|회)?|\bexhibition\b|展览|展馆", "heritage": r"유적지?|\bhistoric(?:al)? site\b|古迹|遗址", "park": r"공원|\bpark\b|公园",
+}
+ONE_MORE = (
+    r"(?:{k})\s*(?:쪽|구경|(?:같은|있는|갈\s*만한|볼\s*만한)\s*(?:곳|데))?\s*(?:(?:도|을|를|은|는|이나|나)?\s*(?:(?:하나|한\s*(?:곳|군데|개))(?:만|쯤|정도)?\s*(?:더|추가로)?|더|추가로)|도)\s*(?:좀\s*)?(?:넣(?!지)|추가(?!하지)|끼워|들르|들러|들렀|(?<!도 )(?:가고\s*싶|가\s*보고|보고\s*싶|보러|있으면|갈\s*수|볼\s*수|가자|보자|갈래|볼래))",
+    r"\b(?:one more|another|an? (?:extra|additional))\s+(?:\w+\s+)?(?:{k})|\b(?:add|include|fit in|squeeze in|fit|squeeze)\s+(?:in\s+)?(?:an?|one|some)\s+(?:\w+\s+)?(?:{k})",
+    r"(?:(?:再|多|还想|也想)\S{{0,2}}(?:加|去|看|安排|来|添|逛)|加|添|增加|塞|插)(?:上|入|进)?\s*一?(?:个|家|处|座|片)?\s*(?:{k})",
+)
+NOT_MORE = r"(?:\b(?:don'?t|do not|no need (?:to|for)|not|without|rather not)\b[^.!?,]{0,16}|(?:别|不要|不用|不想|不必|无需)(?:再|多)?)$"  # '더 넣지 마'
+FOR_ONE = r"(?:{k})\s*(?:하나|한\s*(?:곳|군데))?\s*(?:으로|로)|\b(?:for|with|to)\s+(?:an?|another|one)\s+(?:\w+\s+)?(?:{k})|(?:换成|改成|换)\s*(?:别的|另)?一?(?:个|家|处)?(?:{k})"  # 바꿔 달라면서 어떤 곳으로 바꿀지 밝힌 말
+
+
 MEAL_WORDS = r"식당|음식점|밥집|맛집(?=[^.!?]{0,8}(?:바꿔|빼|다른|딴))|中午(?:那|的)(?:家|间|顿|个)|吃饭(?:那|的)(?:站|家|间|个)?(?:地方)?|(?:다른|딴)\s*(?:데|곳)(?:에서|서)?\s*먹|\beat(?:ing)? (?:somewhere|something) else\b|\bresta?u?r\w{0,4}nt\b|\b(?:lunch|dinner) (?:place|spot|stop)\b|餐厅|(?<!在)饭店|(?<!在)饭馆"
 ELSE_BEFORE = r"(?:다른|딴|새로운|\banother|\b(?:a )?different|别的|其他|其它|换(?:一?[家个])?)\s*"  # '다른 식당으로'의 식당은 지금 식당이 아니라 바꿔 넣을 곳이다
 ELSE_AFTER = r"^\s*(?:의\s*)?자리에|^[^.!?。！？]{0,12}?(?:(?:다른|딴)\s*(?:곳|데|걸|거|것|장소|식당|집|메뉴|음식점)|대신|바꿔|바꾸)|^[^.!?。！？]{0,20}?(?:somewhere else|something else|another|instead|换)"

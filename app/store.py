@@ -162,6 +162,13 @@ class Store:
         """그날에 걸리는 공지."""
         return [n for n in p.get("notices") or [] if n.get("from", "") <= day.isoformat() <= n.get("to", "9999")]
 
+    def of_kind(self, kind: str) -> list[str]:
+        """rules.KIND의 이름에 드는 장소. 장소의 종류가 같거나, 그 취향에 맞는 곳이다."""
+        taste = {"heritage": "history"}.get(kind, kind)
+        group = {kind, "coast"} if kind == "beach" else {kind}  # 해변을 말하면 바닷가도 된다
+        exact = [i for i, p in self.places.items() if p["category"] in group]
+        return exact if exact and kind != "heritage" else [i for i, p in self.places.items() if p["category"] == kind or taste in p["interests"]]
+
     def around(self, hub: str) -> list[str]:
         """그 동네에서 가장 가까운 장소와 음식점."""
         towns = [h for h in self.hubs if h != "airport"]

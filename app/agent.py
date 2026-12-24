@@ -25,6 +25,7 @@ from .wording import josa, left_out, pick, region_text
 
 PREFERRED = ["qwen3.5:4b", "qwen3:4b-instruct", "qwen3:4b", "qwen3:8b", "gemma4:e2b", "gemma4:e4b"]
 EMBEDDERS = ("embed", "bge", "e5", "minilm")
+TRY_KIND = 8  # 어떤 종류를 한 곳 더 가겠다고 할 때 실제로 짜 보는 후보의 수
 Event = tuple[str, dict]
 
 
@@ -162,6 +163,8 @@ class Agent:
             return
 
         # 2. 조건 고치기
+        if p.more and old_plan:
+            await self._one_more(sess, p)
         rev = revise(store, old_cond, old_plan, [x for _, x in sess.history], p)
         if rev.same:
             for ev in self._stay(sess, p, rev, lang):
@@ -244,6 +247,30 @@ class Agent:
         async for ev in self._speak(kind, facts, inp.message, lang, model, backup, changes.once(told + first, lang), last):
             yield ev
         yield "done", self._done(sess, t0, lang, p.intent)
+
+    async def _one_more(self, sess: Session, p: Parsed) -> None:
+        """'폭포 하나 더'에 맞는 곳을 고른다. 지금 일정을 가장 덜 흔들고 가까운 곳을, 실제로 짜 보고 정한다. 고른 곳은 이름을 대고 부탁한 것과 같다."""
+        store, plan, had = self.store, sess.plan, {s["id"] for s in sess.plan["stops"]}
+        away = {*sess.cond.away, *p.away}
+        spots = [i for i in store.of_kind(p.more) if i not in had and i not in sess.cond.exclude and i not in p.refused and store.places[i]["status"] == "open" and store.region_of(i) not in away]
+        if not spots:
+            p.notes.append(f"kind:{p.more}")
+            return
+        regions = set(sess.cond.regions) or {store.region_of(i) for i in had}
+        spots.sort(key=lambda i: (store.region_of(i) not in regions, -sess.rel.get(i, 0) - store.places[i]["popularity"]))
+        free = next((e for e in p.edits if e["op"] == "swap" and not e.get("to")), None)  # '수족관을 폭포로 바꿔 줘'
+        leaving, alike, best = {e["id"] for e in p.edits if e["op"] in ("swap", "remove")}, {*store.of_kind(p.more)}, None
+        for i in spots[:TRY_KIND]:
+            edits = [e | {"to": i} if e is free else e for e in p.edits] + [{"op": "add", "id": i}] * (not free)
+            rev = revise(store, sess.cond, plan, [x for _, x in sess.history], replace(p, edits=edits, notes=[]))
+            out, _ = self._plan(rev, sess.rel, plan)
+            now_in = {s["id"] for s in out.plan["stops"]} if out.plan else set()
+            lost = had - now_in - leaving
+            cost = (i not in now_in, 40 * len(lost) + 60 * len(lost & alike) + 30 * (store.region_of(i) not in regions) + (out.plan["totals"]["travel"] if out.plan else 999))
+            if best is None or cost < best[0]:
+                best = cost, edits
+            await asyncio.sleep(0)  # 여러 번 짜는 동안 다른 사람의 차례를 막지 않는다
+        p.edits = best[1]
 
     def _plan(self, rev: Revision, rel: dict[str, float], old_plan: dict | None) -> tuple[Outcome, list[str]]:
         """일정을 짠다. 바꿔 넣어 달라고 한 곳을 넣을 수 없으면 그 자리에 있던 곳을 되살린다. (결과, 되살린 곳)"""

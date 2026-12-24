@@ -442,6 +442,9 @@ def note_lines(store: Store, cond: Conditions, p: Parsed, before: dict | None, p
         n = cond.adults + cond.children
         say(f"한 사람 몫으로 말씀하신 금액에 {n}명을 곱해 전체 예산을 {cond.budget:,}원으로 잡았습니다.", f"I multiplied the amount per person by {n} and set the total budget to {cond.budget:,} won.", f"按每人金额乘以{n}人，总预算定为{cond.budget:,}韩元。")
 
+    if any(x.startswith("kind:") for x in p.notes):
+        say("그런 곳은 더 찾지 못했습니다. 지금 일정은 그대로 두었습니다.", "I could not find any more places like that, so the itinerary stays as it is.", "没有找到更多这样的地方，行程保持不变。")
+
     had, has = ({s["id"] for s in x["stops"]} if x else set() for x in (before, plan))
     been = [i for i in p.been if i not in has]
     if been:

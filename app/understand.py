@@ -51,6 +51,7 @@ class Parsed:
     traits: dict = field(default_factory=dict)  # 인원, 날씨, 속도처럼 글 전체에서 읽은 것
     likes: list[str] = field(default_factory=list)  # 낱말표에 없어 모델이 보탠 취향
     guessed: set[str] = field(default_factory=set)  # 말하지 않았지만 떠나는 곳을 보고 채운 항목
+    more: str = ""  # 이름은 대지 않고 이런 종류를 한 곳 더 가겠다고 했다. rules.KIND의 이름
     focus: bool = False  # 그것만 보고 싶다고 했다. 앞에서 말한 취향을 대신한다
 
 
@@ -67,6 +68,8 @@ def by_rules(text: str, store: Store, cond: Conditions, plan: dict | None, ui_la
     p.fresh = bool(re.search(rules.FRESH, text, re.I))
     now = None if p.fresh else plan
     p.mentions = roles.guess(text, mentions.find(text, store, now, cond.today, topic, gone), cond.today, bool(now))
+    if now:
+        _one_more(p)
     bare = blank(text, [m for m in p.mentions if m.kind in ("sight", "stop")])
     p.missing = [m for m in store.absent if re.search(m["match"], bare, re.I)]
     p.traits = {**rules.read_party(bare, bool(now)), **rules.read_traits(bare)}
@@ -83,8 +86,26 @@ def by_rules(text: str, store: Store, cond: Conditions, plan: dict | None, ui_la
     p.replan, p.focus = bool(re.search(rules.REPLAN, text, re.I)), bool(re.search(rules.FOCUS, text, re.I))
     alone = not p.edits and not p.extend and not p.fields and not p.about
     p.other = bool(re.search(rules.OTHER, text, re.I)) or alone and bool(now) and (p.replan or bool(re.search(rules.OTHER_IF_ALONE, text, re.I)))
-    p.intent = _intent(text, plan, p)
+    p.intent = "edit" if p.more and not p.fresh else _intent(text, plan, p)
     return p
+
+
+def _one_more(p: Parsed) -> None:
+    """'폭포 하나 더'의 폭포는 취향도, 지금 일정에 있는 폭포도 아니다. 그 자리에 있던 말의 쓰임을 거둔다."""
+    swapping = any(m.kind == "stop" and m.role in ("replace", "remove") for m in p.mentions)
+    for kind, words in rules.KIND.items():
+        for form in (*rules.ONE_MORE, *([rules.FOR_ONE] if swapping else [])):
+            m = re.search(form.format(k=words), p.text, re.I)
+            if m and (re.search(rules.NOT_MORE, p.text[: m.start()], re.I) or re.search(r"^[^.!?]{0,6}(?:지\s*(?:마|말|않)|필요\s*없)", p.text[m.end() :])):
+                return
+            at = m and [x for x in re.finditer(words, p.text, re.I) if m.start() <= x.start() < m.end()][-1:]
+            if not at or any(x.named and x.kind in ("sight", "stop", "food") and x.a < at[0].end() and at[0].start() < x.b for x in p.mentions):
+                continue
+            p.more = kind
+            for x in p.mentions:
+                if x.a < at[0].end() and at[0].start() < x.b:
+                    x.role = "kind"
+            return
 
 
 def blank(text: str, ms: list[Mention]) -> str:
