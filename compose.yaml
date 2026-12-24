@@ -1,0 +1,58 @@
+# 앱과 Ollama를 함께 띄운다. 도메인이 있으면 DOMAIN을 정하고 https 프로필을 더한다.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b-instruct}
+      LLM_PARALLEL: ${LLM_PARALLEL:-2}
+      RATE_PER_MIN: ${RATE_PER_MIN:-60}
+      FORECAST_URL: ${FORECAST_URL:-https://api.open-meteo.com/v1/forecast}
+      FORECAST_KEY: ${FORECAST_KEY:-}
+      FORWARDED_ALLOW_IPS: "*" # 바깥에는 이 컴퓨터(127.0.0.1)와 caddy로만 열려 있다
+    ports: ["127.0.0.1:${PORT:-8064}:8064"]
+    volumes: [cache:/app/.cache]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama:0.40.25
+    restart: unless-stopped
+    environment:
+      OLLAMA_NUM_PARALLEL: ${LLM_PARALLEL:-2}
+      OLLAMA_MAX_LOADED_MODELS: "2"
+    volumes: [models:/root/.ollama]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      retries: 12
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+
+  # 처음 한 번 모델을 받아 두고 끝난다
+  models:
+    image: ollama/ollama:0.40.25
+    environment: {OLLAMA_HOST: "http://ollama:11434"}
+    entrypoint: ["/bin/sh", "-c", "ollama pull ${LLM_MODEL:-qwen3:4b-instruct} && ollama pull qwen3-embedding:0.6b"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to app:8064
+    ports: ["80:80", "443:443"]
+    volumes: [certs:/data]
+    depends_on: [app]
+
+volumes: {cache: {}, models: {}, certs: {}}

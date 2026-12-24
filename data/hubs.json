@@ -1,0 +1,15 @@
+[
+  {"id": "airport", "ko": "제주공항", "en": "Jeju Airport", "zh": "济州机场", "region": "jeju-si", "lat": 33.5061, "lng": 126.493, "aliases": ["제주국제공항", "공항", "airport", "jeju international airport", "机场", "济州国际机场"]},
+  {"id": "jeju-city", "ko": "제주시청", "en": "Jeju City Hall", "zh": "济州市厅", "region": "jeju-si", "lat": 33.4996, "lng": 126.5312, "aliases": ["제주시", "시청", "제주 시내", "구제주", "jeju city", "city hall", "济州市", "市厅", "市区"]},
+  {"id": "nohyeong", "ko": "노형오거리(신제주)", "en": "Nohyeong (Sinjeju)", "zh": "老衡五岔路口(新济州)", "region": "jeju-si", "lat": 33.4848, "lng": 126.4815, "aliases": ["신제주", "노형", "노형동", "연동", "nohyeong", "sinjeju", "yeondong", "新济州", "莲洞", "老衡"]},
+  {"id": "hamdeok", "ko": "함덕", "en": "Hamdeok", "zh": "咸德", "region": "east", "lat": 33.5405, "lng": 126.669, "aliases": ["함덕리", "조천", "조천읍", "hamdeok", "jocheon", "咸德", "朝天"]},
+  {"id": "sehwa", "ko": "세화", "en": "Sehwa", "zh": "细花", "region": "east", "lat": 33.523, "lng": 126.856, "aliases": ["세화리", "구좌", "구좌읍", "sehwa", "gujwa", "细花", "旧左"]},
+  {"id": "seongsan", "ko": "성산", "en": "Seongsan", "zh": "城山", "region": "east", "lat": 33.4445, "lng": 126.913, "aliases": ["성산읍", "고성리", "성산포", "seongsan", "城山", "城山邑"]},
+  {"id": "pyoseon", "ko": "표선", "en": "Pyoseon", "zh": "表善", "region": "east", "lat": 33.3262, "lng": 126.8325, "aliases": ["표선리", "표선면", "pyoseon", "表善"]},
+  {"id": "namwon", "ko": "남원", "en": "Namwon", "zh": "南元", "region": "south", "lat": 33.28, "lng": 126.719, "aliases": ["남원읍", "위미", "namwon", "南元"]},
+  {"id": "seogwipo", "ko": "서귀포 시내", "en": "Seogwipo City", "zh": "西归浦市区", "region": "south", "lat": 33.25, "lng": 126.563, "aliases": ["서귀포", "서귀포시", "seogwipo", "西归浦", "西归浦市"]},
+  {"id": "jungmun", "ko": "중문관광단지", "en": "Jungmun Resort", "zh": "中文旅游区", "region": "south", "lat": 33.2475, "lng": 126.412, "aliases": ["중문", "중문동", "jungmun", "中文观光区"]},
+  {"id": "moseulpo", "ko": "모슬포", "en": "Moseulpo", "zh": "摹瑟浦", "region": "west", "lat": 33.2185, "lng": 126.251, "aliases": ["대정", "대정읍", "안덕", "사계", "moseulpo", "daejeong", "摹瑟浦", "大静"]},
+  {"id": "hyeopjae", "ko": "협재", "en": "Hyeopjae", "zh": "挟才", "region": "west", "lat": 33.393, "lng": 126.241, "aliases": ["한림", "한림읍", "금능", "hyeopjae", "hallim", "geumneung", "挟才", "翰林", "金陵"]},
+  {"id": "aewol", "ko": "애월", "en": "Aewol", "zh": "涯月", "region": "west", "lat": 33.4625, "lng": 126.311, "aliases": ["애월읍", "애월리", "한담", "곽지", "aewol", "gwakji", "涯月", "涯月邑", "郭支"]}
+]

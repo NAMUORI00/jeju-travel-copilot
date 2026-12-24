@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="인원, 시간, 예산과 날씨에 맞춰 제주 당일 여행 일정을 짜 드립니다. 한국어, English, 中文.">
+<title>제주 맞춤형 AI 여행 비서</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&family=Noto+Sans+SC:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body data-view="first">
+<header class="top">
+  <h1 class="jeju" id="title">제주 맞춤형 AI 여행 비서</h1>
+  <nav id="tools"></nav>
+</header>
+<main class="first" id="first"></main>
+<main class="work" id="work">
+  <section class="cond" id="cond"></section>
+  <div class="cols">
+    <aside class="talk">
+      <div class="scroll" id="scroll"><div id="talk"></div><div id="next"></div></div>
+      <p class="hid" id="live" role="status"></p>
+      <form class="ask" id="write">
+        <button id="see-map" type="button"></button>
+        <textarea id="input" rows="1" maxlength="500" enterkeyhint="send"></textarea>
+        <button id="send" type="submit" class="main"></button>
+      </form>
+    </aside>
+    <div class="out">
+      <section class="board" id="board"></section>
+      <div class="two">
+        <section class="times" id="times"></section>
+        <section class="map" id="map"></section>
+      </div>
+      <div class="two low" id="checks"></div>
+    </div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<noscript>자바스크립트를 켜야 이용할 수 있습니다.</noscript>
+</body>
+</html>
